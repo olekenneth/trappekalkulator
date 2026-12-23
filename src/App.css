@@ -505,10 +505,6 @@ footer a {
   color: inherit;
 }
 
-.print-only {
-  display: none;
-}
-
 /* Dialogs and the account side */
 .overlay {
   position: fixed;
@@ -609,53 +605,10 @@ footer a {
   font-size: 0.92rem;
 }
 
+/* The page itself is not for paper: the working drawings are. A print of the page is blank. */
 @media print {
-  :root {
-    background: #fff;
-  }
-
-  .no-print {
+  body {
     display: none !important;
-  }
-
-  .print-only {
-    display: block;
-  }
-
-  .app {
-    max-width: none;
-    padding: 0;
-  }
-
-  .layout {
-    display: block;
-  }
-
-  .card {
-    border: 0;
-    padding: 0;
-    margin: 0 0 0.6cm;
-    break-inside: avoid;
-    background: #fff !important;
-  }
-
-  .stair-diagram {
-    max-height: 11cm;
-  }
-
-  dl.key .item {
-    background: none;
-    border: 1px solid #999;
-  }
-
-  a {
-    color: inherit;
-    text-decoration: none;
-  }
-
-  @page {
-    size: A4;
-    margin: 1.5cm;
   }
 }
 

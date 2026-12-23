@@ -11,7 +11,7 @@ export function Dialog({ title, onClose, children, testid }) {
     return () => document.removeEventListener('keydown', key);
   }, [onClose]);
   return (
-    <div className="overlay no-print" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="dialog" role="dialog" aria-modal="true" aria-label={title} tabIndex={-1} ref={ref} data-testid={testid}>
         <h2>{title}</h2>
         {children}

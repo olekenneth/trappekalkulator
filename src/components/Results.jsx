@@ -52,7 +52,7 @@ export function Checks({ d, t, f, applyFix }) {
         <p className="fix" data-testid="fix">
           {t('fixText')(d.fix, f)}{' '}
           {d.input.mode === 'hl' && (
-            <button type="button" className="link no-print" onClick={() => applyFix(d.fix)}>
+            <button type="button" className="link" onClick={() => applyFix(d.fix)}>
               {t('fixUse')(d.fix, f)}
             </button>
           )}
@@ -72,7 +72,7 @@ export function Alternatives({ d, t, f, choose }) {
   const list = d.alternatives.filter((a) => Math.abs(a.risers - d.risers) <= 2 || a.risers === d.best);
   if (list.length < 2) return null;
   return (
-    <section className="card no-print">
+    <section className="card">
       <h2>{t('alternatives')}</h2>
       <p className="help">{t('alternativesHelp')}</p>
       <div className="scroll-x">

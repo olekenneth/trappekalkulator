@@ -162,8 +162,6 @@ function App() {
     }
   };
 
-  const today = new Date().toLocaleDateString(lang === 'no' ? 'nb-NO' : 'en-GB', { year: 'numeric', month: 'long', day: 'numeric' });
-
   return (
     <div className="app">
       <header className="top">
@@ -171,7 +169,7 @@ function App() {
           <h1>{t('title')}</h1>
           <p className="subtitle">{t('subtitle')}</p>
         </div>
-        <div className="top-actions no-print">
+        <div className="top-actions">
           {account.user !== undefined && (
             <>
               <button type="button" onClick={save} data-testid="save" disabled={Boolean(current) && !dirty}>
@@ -192,17 +190,16 @@ function App() {
             {t('language')}
           </button>
         </div>
-        <p className="print-only">{today}</p>
       </header>
 
       {current && (
-        <p className="current no-print" data-testid="current">
+        <p className="current" data-testid="current">
           {t('draft')}: <strong>{current.name}</strong>
           {dirty ? ` · ${t('unsaved')}` : ''}
         </p>
       )}
       {notice && (
-        <p className={`notice no-print ${notice.kind}`} role="status" data-testid="notice">
+        <p className={`notice ${notice.kind}`} role="status" data-testid="notice">
           {typeof t(notice.key) === 'function' ? t(notice.key)(notice.arg) : t(notice.key)}{' '}
           <button type="button" className="link" onClick={() => setNotice(null)}>
             {t('close')}
@@ -211,12 +208,9 @@ function App() {
       )}
 
       <main className="layout">
-        <div className="no-print">
+        <div>
           <InputForm state={state} update={update} d={d} t={t} f={f} />
           <div className="actions">
-            <button type="button" onClick={() => window.print()}>
-              {t('print')}
-            </button>
             <button type="button" className="ghost" onClick={share} data-testid="share">
               {copied ? t('shared') : t('share')}
             </button>
@@ -231,7 +225,7 @@ function App() {
           <Checks d={d} t={t} f={f} applyFix={(fix) => update({ run: fix.run, risers: null })} />
           <Alternatives d={d} t={t} f={f} choose={(n) => update({ risers: n })} />
           <Stringer d={d} t={t} f={f} />
-          <section className="card pro no-print" data-testid="pro">
+          <section className="card pro" data-testid="pro">
             <h2>{t('proTitle')}</h2>
             <p>{t('proIntro')}</p>
             <ul>
@@ -270,11 +264,8 @@ function App() {
       {dialog === 'pro' && account.user && current && <ProDialog t={t} draft={current} open={account.info.pro === 'on'} test={account.info.test} onClose={() => setDialog(null)} />}
 
       <footer>
-        <p className="no-print">
+        <p>
           {t('footer')} <a href="/vilkar">{t('termsLink')}</a>
-        </p>
-        <p className="print-only">
-          {t('printedFrom')} {window.location.host}
         </p>
       </footer>
     </div>

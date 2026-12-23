@@ -54,7 +54,8 @@ tråder på byggebolig.no, byggeguider (Talgo, Bergene Holm, Trex) og andre kalk
 
 - Pro kjøpes per trapp for 99 kr (eierens valg 23.12.2026; første utgave var 49 kr for hele kontoen). Kjøpet følger
   det lagrede utkastet. Målene kan justeres etterpå; mer enn 10 cm endring i høyden regnes som en annen trapp.
-- Det som er gratis i dag forblir gratis: kalkulator, kontroll, tegning, deling med lenke og vanlig utskrift.
+- Gratis: kalkulator, kontroll, tegning og deling med lenke. Vanlig utskrift av siden er fjernet (eierens valg
+  23.12.2026): siden blir blank på papir, og papirutgaven er arbeidstegningene.
 - Alle mål lagres i millimeter; enheten (cm/mm) er bare visning.
 - Kontrollen er veiledende og sier det selv. Tallene er hentet fra forskriftsteksten, med paragraf ved hvert punkt.
 

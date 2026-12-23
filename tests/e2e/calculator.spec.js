@@ -98,3 +98,12 @@ test('nothing overflows on a phone', async ({ page }) => {
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(overflow).toBeLessThanOrEqual(0);
 });
+
+test('the page cannot be printed: no print button, and blank on paper', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByRole('button', { name: 'Skriv ut' })).toHaveCount(0);
+  await expect(page.locator('#root')).toBeVisible();
+  await page.emulateMedia({ media: 'print' });
+  await expect(page.locator('body')).toBeHidden();
+  expect(await page.evaluate(() => document.body.getBoundingClientRect().height)).toBe(0);
+});

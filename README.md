@@ -20,7 +20,8 @@ of risers, checks the stair against the Norwegian building code (TEK17) and give
 - **Pro (99 kr per trapp, engangskjøp):** arbeidstegning i PDF (trappen i målestokk, oppmerking av vangen, kappliste,
   kontroll), verkstedark og trinnmal 1:1 for én lagret trapp. Betaling med Stripe.
 
-Kalkulatoren, kontrollen, tegningen, deling og vanlig utskrift er gratis og krever ingen konto.
+Kalkulatoren, kontrollen, tegningen og deling med lenke er gratis og krever ingen konto. Selve siden kan ikke
+skrives ut (den blir blank på papir); papirutgaven er arbeidstegningene.
 
 ## Oppbygging
 
