@@ -31,14 +31,14 @@ export const loginUrl = () => `/auth/login?til=${encodeURIComponent(window.locat
 export function useAccount() {
   // undefined: not known yet; null: not logged in.
   const [user, setUser] = useState(() => (hasHint() ? undefined : null));
-  const [info, setInfo] = useState({ pro: 'off', price: null });
+  const [info, setInfo] = useState({ pro: 'off' });
   const [drafts, setDrafts] = useState([]);
 
   const refresh = useCallback(async () => {
     try {
       const me = await api('GET', '/api/me');
       setUser(me.user);
-      setInfo({ pro: me.pro ?? 'off', price: me.price ?? null });
+      setInfo({ pro: me.pro ?? 'off' });
       if (me.user) setDrafts((await api('GET', '/api/drafts')).drafts);
       return me.user;
     } catch {
@@ -76,5 +76,12 @@ export function useAccount() {
     setDrafts([]);
   }, []);
 
-  return { user, info, drafts, refresh, saveNew, update, remove, deleteAccount };
+  /** Back from Stripe's page: the server asks Stripe about the session and answers whether the account has Pro now. */
+  const confirmPurchase = useCallback(async (session) => {
+    const { user: u } = await api('POST', '/api/pro/confirm', { session });
+    setUser(u);
+    return u.pro;
+  }, []);
+
+  return { user, info, drafts, refresh, confirmPurchase, saveNew, update, remove, deleteAccount };
 }

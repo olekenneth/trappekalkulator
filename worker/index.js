@@ -2,6 +2,7 @@
 // The calculator itself is static files and needs none of this; an ordinary visitor never reaches the Worker's code.
 import { sanitize } from '../src/core/urlstate.js';
 import { finishLogin, LOGIN_TTL_MS, openLogin, readPurge, sealLogin, startLogin } from './oidc.js';
+import { checkout, PRODUCT, readEvent, session as stripeSession, StripeError } from './stripe.js';
 import { HttpError, hmac, isLocalhost, json, readCookie, readJson, sameSecret, setCookie } from './util.js';
 
 export { Store } from './store.js';
@@ -149,6 +150,37 @@ async function devLogin(env, url, now) {
   return redirect(safeReturn(url.searchParams.get('til')), await sessionCookies(env, url, sub, now));
 }
 
+// --- /stripe ------------------------------------------------------------------------------------------------------
+
+// An event is only a reason to ask Stripe: what is stored is what Stripe answers about the session.
+async function webhook(request, env, now) {
+  const body = await request.text();
+  if (body.length > 1_000_000) return json({ error: 'too_large' }, 413);
+  const event = await readEvent(body, request.headers.get('stripe-signature'), env.STRIPE_WEBHOOK_SECRET ?? '', now);
+  if (!event) return json({ error: 'bad_signature' }, 400);
+  const db = store(env);
+  const o = event.object;
+
+  if (event.type === 'checkout.session.completed' || event.type === 'checkout.session.async_payment_succeeded') {
+    if (o.metadata?.product !== PRODUCT) return json({ ok: true, ignored: 'not ours' });
+    const s = await stripeSession(env, String(o.id));
+    if (!s.ours || !s.userId) return json({ ok: true, ignored: 'not ours' });
+    if (!s.paid) return json({ ok: true, ignored: 'not paid' });
+    const granted = await db.grantPro(s.userId, s, now);
+    return json({ ok: true, ...(granted ? {} : { ignored: 'no user' }) });
+  }
+
+  if (event.type === 'charge.refunded') {
+    // Only a full refund takes Pro away, and only for a payment we have recorded as ours.
+    const intent = typeof o.payment_intent === 'string' ? o.payment_intent : o.payment_intent?.id;
+    if (!o.refunded || !intent) return json({ ok: true, ignored: 'partial' });
+    if (!(await db.newStripeEvent(event.id, now))) return json({ ok: true, ignored: 'seen' });
+    return json({ ok: true, ...((await db.refund(intent)) ? {} : { ignored: 'not ours' }) });
+  }
+
+  return json({ ok: true, ignored: event.type });
+}
+
 // --- /api ---------------------------------------------------------------------------------------------------------
 
 const publicUser = (user) => ({ pro: user.proSince != null, proSince: user.proSince, createdAt: user.createdAt });
@@ -170,7 +202,7 @@ async function api(request, env, url, now) {
   if (pathname === '/api/me' && method === 'GET') {
     const user = await currentUser(request, env, url, now);
     if (!user) return json({ user: null }, 200, { 'set-cookie': clearSession(url)[1] });
-    return json({ user: publicUser(user), price: env.PRO_PRICE_TEXT ?? null, pro: env.PRO ?? 'off' });
+    return json({ user: publicUser(user), pro: env.PRO === 'on' && env.STRIPE_SECRET_KEY ? 'on' : 'off' });
   }
 
   const user = await requireUser(request, env, url, now);
@@ -181,6 +213,22 @@ async function api(request, env, url, now) {
     const h = new Headers({ 'content-type': 'application/json', 'cache-control': 'no-store' });
     for (const c of clearSession(url)) h.append('set-cookie', c);
     return new Response('{"ok":true}', { headers: h });
+  }
+
+  if (pathname === '/api/pro/checkout' && method === 'POST') {
+    if (env.PRO !== 'on' || !env.STRIPE_SECRET_KEY) throw new HttpError(503, 'pro_off');
+    if (user.proSince != null) throw new HttpError(409, 'already_pro');
+    const body = await readJson(request);
+    return json({ url: await checkout(env, user.id, url.origin, safeReturn(body.returnTo), now) });
+  }
+
+  // Back from Checkout: ask Stripe about that session instead of waiting for the webhook.
+  if (pathname === '/api/pro/confirm' && method === 'POST') {
+    const body = await readJson(request);
+    if (typeof body.session !== 'string' || !/^cs_[A-Za-z0-9_]{10,200}$/.test(body.session)) throw new HttpError(400, 'bad_session');
+    const s = await stripeSession(env, body.session);
+    if (s.ours && s.paid && s.userId === user.id) await db.grantPro(user.id, s, now);
+    return json({ user: publicUser(await db.userById(user.id)) });
   }
 
   if (pathname === '/api/drafts' && method === 'GET') return json({ drafts: await db.listDrafts(user.id) });
@@ -223,10 +271,15 @@ export default {
       }
       if (pathname === '/auth/hendelser' && request.method === 'POST') return await purgeEvent(request, env, url, now);
       if (pathname === '/auth/dev' && request.method === 'GET') return await devLogin(env, url, now);
+      if (pathname === '/stripe/webhook' && request.method === 'POST') return await webhook(request, env, now);
       if (pathname.startsWith('/auth/') || pathname.startsWith('/stripe/')) return json({ error: 'not_found' }, 404);
       return env.ASSETS.fetch(request);
     } catch (e) {
       if (e instanceof HttpError) return json({ error: e.code }, e.status);
+      if (e instanceof StripeError) {
+        console.error('stripe', pathname, e.status, e.message);
+        return json({ error: 'stripe' }, 502);
+      }
       console.error('request failed', pathname, e instanceof Error ? e.message : e);
       return json({ error: 'server_error' }, 500);
     }

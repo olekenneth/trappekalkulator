@@ -88,6 +88,22 @@ function App() {
     setNotice({ kind: 'good', key: 'saved' });
   };
 
+  // Back from Stripe: ?pro=ok&session=cs_… (paid, ask the server) or ?pro=avbrutt.
+  const [back] = useState(() => {
+    const q = new URLSearchParams(window.location.search);
+    return { pro: q.get('pro'), session: q.get('session') };
+  });
+  const { confirmPurchase } = account;
+  useEffect(() => {
+    if (back.pro === 'avbrutt') {
+      setNotice({ kind: 'info', key: 'proCancelled' });
+    } else if (back.pro === 'ok' && back.session) {
+      confirmPurchase(back.session)
+        .then((pro) => setNotice(pro ? { kind: 'good', key: 'proThanks' } : { kind: 'info', key: 'proPending' }))
+        .catch(() => setNotice({ kind: 'info', key: 'proPending' }));
+    }
+  }, [back, confirmPurchase]);
+
   const [busyPdf, setBusyPdf] = useState(null);
   // The server says whether this account has Pro; only then is the PDF code fetched at all.
   const download = async (kind) => {

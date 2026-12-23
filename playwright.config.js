@@ -10,6 +10,8 @@ const vars = {
   OIDC_CLIENT_SECRET: 'test-client-secret',
   SESSION_SECRET: 'test-session-secret',
   STRIPE_WEBHOOK_SECRET: 'whsec_test_local',
+  STRIPE_SECRET_KEY: 'sk_test_local',
+  STRIPE_API: `http://localhost:${IDP}`,
   DEV_LOGIN: '1',
   STORE_JURISDICTION: 'local',
   PRO: 'on',
