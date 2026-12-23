@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { InputForm } from './components/InputForm';
 import { StairDiagram } from './components/StairDiagram';
 import { Alternatives, Checks, KeyNumbers, Stringer } from './components/Results';
+import { DraftsDialog, LoginDialog, SaveDialog } from './components/Account';
+import { useAccount } from './account';
 import { design } from './core/stair';
 import { parse, sanitize, serialize } from './core/urlstate';
 import { detectLanguage, formatter, translations } from './i18n';
@@ -11,6 +13,20 @@ function App() {
   const [state, setState] = useState(() => parse(window.location.search));
   const [lang, setLang] = useState(detectLanguage);
   const [copied, setCopied] = useState(false);
+  const account = useAccount();
+  const [dialog, setDialog] = useState(null); // 'login:save' | 'login:pro' | 'save' | 'drafts' | 'pro'
+  // The draft that is open, if any: saving writes to it instead of asking for a name.
+  const [currentId, setCurrentId] = useState(() => {
+    try {
+      return window.sessionStorage.getItem('draft');
+    } catch {
+      return null;
+    }
+  });
+  const [notice, setNotice] = useState(() => {
+    const why = new URLSearchParams(window.location.search).get('innlogging');
+    return why ? { kind: 'error', key: why === 'avbrutt' ? 'loginCancelled' : why === 'utlopt' ? 'loginExpired' : 'loginFailed' } : null;
+  });
 
   const update = useCallback((changes) => setState((prev) => sanitize({ ...prev, ...changes })), []);
   const t = useCallback((key) => translations[lang][key] ?? key, [lang]);
@@ -26,6 +42,57 @@ function App() {
     document.documentElement.lang = lang === 'no' ? 'nb' : 'en';
     document.title = lang === 'no' ? 'Trappekalkulator – opptrinn, inntrinn, vange og TEK17' : 'Stair Calculator – risers, goings, stringer and code check';
   }, [lang]);
+
+  const current = account.drafts.find((x) => x.id === currentId) ?? null;
+  const dirty = current ? serialize(sanitize(current.data)) !== serialize(state) : false;
+
+  const remember = (id) => {
+    setCurrentId(id);
+    try {
+      if (id) window.sessionStorage.setItem('draft', id);
+      else window.sessionStorage.removeItem('draft');
+    } catch {
+      // only the "which draft is open" memory across reloads is lost
+    }
+  };
+
+  // What the visitor was about to do when they were sent to log in.
+  const loggedIn = Boolean(account.user);
+  useEffect(() => {
+    if (!loggedIn) return;
+    let intent = null;
+    try {
+      intent = window.sessionStorage.getItem('afterLogin');
+      window.sessionStorage.removeItem('afterLogin');
+    } catch {
+      // nothing to resume
+    }
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (intent === 'save' || intent === 'pro') setDialog(intent);
+  }, [loggedIn]);
+
+  const save = async () => {
+    if (!account.user) return setDialog('login:save');
+    if (!current) return setDialog('save');
+    try {
+      await account.update(current.id, { data: state });
+      setNotice({ kind: 'good', key: 'saved' });
+    } catch {
+      setNotice({ kind: 'error', key: 'saveFailed' });
+    }
+  };
+
+  const saveAs = async (name) => {
+    const draft = await account.saveNew(name, state);
+    remember(draft.id);
+    setNotice({ kind: 'good', key: 'saved' });
+  };
+
+  const openDraft = (draft) => {
+    setState(sanitize(draft.data));
+    remember(draft.id);
+    setDialog(null);
+  };
 
   const switchLanguage = () => {
     const next = lang === 'no' ? 'en' : 'no';
@@ -57,12 +124,43 @@ function App() {
           <p className="subtitle">{t('subtitle')}</p>
         </div>
         <div className="top-actions no-print">
+          {account.user !== undefined && (
+            <>
+              <button type="button" onClick={save} data-testid="save" disabled={Boolean(current) && !dirty}>
+                {current ? (dirty ? t('saveChanges') : t('savedState')) : t('saveDraft')}
+              </button>
+              {account.user ? (
+                <button type="button" className="ghost" onClick={() => setDialog('drafts')} data-testid="my-stairs">
+                  {t('myStairs')} ({account.drafts.length})
+                </button>
+              ) : (
+                <button type="button" className="ghost" onClick={() => setDialog('login:')} data-testid="login">
+                  {t('login')}
+                </button>
+              )}
+            </>
+          )}
           <button type="button" className="ghost" onClick={switchLanguage} data-testid="lang">
             {t('language')}
           </button>
         </div>
         <p className="print-only">{today}</p>
       </header>
+
+      {current && (
+        <p className="current no-print" data-testid="current">
+          {t('draft')}: <strong>{current.name}</strong>
+          {dirty ? ` · ${t('unsaved')}` : ''}
+        </p>
+      )}
+      {notice && (
+        <p className={`notice no-print ${notice.kind}`} role="status" data-testid="notice">
+          {t(notice.key)}{' '}
+          <button type="button" className="link" onClick={() => setNotice(null)}>
+            {t('close')}
+          </button>
+        </p>
+      )}
 
       <main className="layout">
         <div className="no-print">
@@ -87,6 +185,12 @@ function App() {
           <Stringer d={d} t={t} f={f} />
         </div>
       </main>
+
+      {dialog?.startsWith('login:') && <LoginDialog t={t} intent={dialog.slice(6)} onClose={() => setDialog(null)} />}
+      {dialog === 'save' && <SaveDialog t={t} suggestion={current ? `${current.name} 2` : t('defaultName').replace('{h}', f.len(d.height))} onSave={saveAs} onClose={() => setDialog(null)} />}
+      {dialog === 'drafts' && account.user && (
+        <DraftsDialog t={t} lang={lang} account={account} current={current} onOpen={openDraft} onClose={() => setDialog(null)} onSaveAs={() => setDialog('save')} onForget={() => remember(null)} />
+      )}
 
       <footer>
         <p className="no-print">{t('footer')}</p>

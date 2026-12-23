@@ -1,11 +1,34 @@
+# The calculator (static files from the Vite build) and its account side in one Worker.
+# Free plan only: static assets, one SQLite Durable Object. No D1, KV, R2, queues or cron.
 name = "trappekalkulator"
-compatibility_date = "2024-03-19"
+main = "worker/index.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
 
-[build]
-command = "npm run build"
-cwd = "."
-watch_dir = "src"
+[assets]
+directory = "./dist"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+# Everything else is served straight from the files, without starting the Worker (and without using its quota).
+run_worker_first = ["/api/*", "/auth/*", "/stripe/*"]
 
-[build.upload]
-format = "service-worker"
-dir = "dist"
+[[durable_objects.bindings]]
+name = "STORE"
+class_name = "Store"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Store"]
+
+[vars]
+STORE_JURISDICTION = "eu"
+OIDC_ISSUER = "https://login.trygwe.no"
+OIDC_CLIENT_ID = "trappekalkulator"
+# The purchase: "off" hides it, "on" shows it. Stripe's keys decide test or live.
+PRO = "off"
+STRIPE_PRICE_LOOKUP = "trappekalkulator_pro_lifetime"
+
+# Secrets (wrangler secret put): OIDC_CLIENT_SECRET, SESSION_SECRET, STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET
+
+[observability]
+enabled = true
