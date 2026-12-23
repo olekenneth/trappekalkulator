@@ -2,8 +2,9 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { InputForm } from './components/InputForm';
 import { StairDiagram } from './components/StairDiagram';
 import { Alternatives, Checks, KeyNumbers, Stringer } from './components/Results';
-import { DraftsDialog, LoginDialog, SaveDialog } from './components/Account';
+import { DraftsDialog, LoginDialog, ProDialog, SaveDialog } from './components/Account';
 import { useAccount } from './account';
+import { PRICE_NOK } from './config';
 import { design } from './core/stair';
 import { parse, sanitize, serialize } from './core/urlstate';
 import { detectLanguage, formatter, translations } from './i18n';
@@ -67,7 +68,6 @@ function App() {
     } catch {
       // nothing to resume
     }
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     if (intent === 'save' || intent === 'pro') setDialog(intent);
   }, [loggedIn]);
 
@@ -86,6 +86,24 @@ function App() {
     const draft = await account.saveNew(name, state);
     remember(draft.id);
     setNotice({ kind: 'good', key: 'saved' });
+  };
+
+  const [busyPdf, setBusyPdf] = useState(null);
+  // The server says whether this account has Pro; only then is the PDF code fetched at all.
+  const download = async (kind) => {
+    if (!account.user) return setDialog('login:pro');
+    setBusyPdf(kind);
+    try {
+      const user = await account.refresh();
+      if (!user) return setDialog('login:pro');
+      if (!user.pro) return setDialog('pro');
+      const { buildPdf, fileName } = await import('./pdf/build.js');
+      buildPdf(kind, d, { lang, name: current?.name ?? '', t, f }).save(fileName(kind, current?.name, lang));
+    } catch {
+      setNotice({ kind: 'error', key: 'pdfFailed' });
+    } finally {
+      setBusyPdf(null);
+    }
   };
 
   const openDraft = (draft) => {
@@ -183,6 +201,25 @@ function App() {
           <Checks d={d} t={t} f={f} />
           <Alternatives d={d} t={t} f={f} choose={(n) => update({ risers: n })} />
           <Stringer d={d} t={t} f={f} />
+          <section className="card pro no-print" data-testid="pro">
+            <h2>{t('proTitle')}</h2>
+            <p>{t('proIntro')}</p>
+            <ul>
+              <li>{t('proPlan')}</li>
+              <li>{t('proWorkshop')}</li>
+              <li>{t('proTemplate')}</li>
+            </ul>
+            <div className="actions">
+              {['plan', 'workshop', 'template'].map((kind) => (
+                <button type="button" key={kind} data-pdf={kind} disabled={busyPdf !== null} onClick={() => download(kind)}>
+                  {t(`btn_${kind}`)}
+                </button>
+              ))}
+            </div>
+            <p className="help" data-testid="pro-status">
+              {account.user?.pro ? t('proHave') : t('proPrice').replace('{price}', PRICE_NOK)}
+            </p>
+          </section>
         </div>
       </main>
 
@@ -191,6 +228,7 @@ function App() {
       {dialog === 'drafts' && account.user && (
         <DraftsDialog t={t} lang={lang} account={account} current={current} onOpen={openDraft} onClose={() => setDialog(null)} onSaveAs={() => setDialog('save')} onForget={() => remember(null)} />
       )}
+      {dialog === 'pro' && account.user && <ProDialog t={t} open={account.info.pro === 'on'} onClose={() => setDialog(null)} />}
 
       <footer>
         <p className="no-print">{t('footer')}</p>

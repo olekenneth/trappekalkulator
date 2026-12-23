@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { loginUrl } from '../account';
+import { api, loginUrl } from '../account';
+import { PRICE_NOK } from '../config';
 
 export function Dialog({ title, onClose, children, testid }) {
   const ref = useRef(null);
@@ -156,6 +157,52 @@ export function DraftsDialog({ t, lang, account, current, onOpen, onClose, onSav
         )}
       </div>
       {confirmAccount && <p className="help">{account.user?.pro ? t('deleteAccountWarnPro') : t('deleteAccountWarn')}</p>}
+    </Dialog>
+  );
+}
+
+/** What Pro is and what it costs, and the way to Stripe's payment page. */
+export function ProDialog({ t, onClose, open }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  const buy = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const { url } = await api('POST', '/api/pro/checkout', { returnTo: window.location.pathname + window.location.search });
+      window.location.href = url;
+    } catch (e) {
+      setError(e.code === 'already_pro' ? t('proHave') : t('buyFailed'));
+      setBusy(false);
+    }
+  };
+  return (
+    <Dialog title={t('proDialogTitle')} onClose={onClose} testid="pro-dialog">
+      <div className="pro">
+        <p>{t('proIntro')}</p>
+        <ul>
+          <li>{t('proPlan')}</li>
+          <li>{t('proWorkshop')}</li>
+          <li>{t('proTemplate')}</li>
+        </ul>
+        <p className="price">{t('proPrice').replace('{price}', PRICE_NOK)}</p>
+        <p className="help">
+          {t('proTerms')}{' '}
+          <a href="/vilkar" target="_blank" rel="noreferrer">
+            {t('termsLink')}
+          </a>
+        </p>
+        {!open && <p className="notice">{t('proClosed')}</p>}
+        {error && <p className="notice error">{error}</p>}
+      </div>
+      <div className="actions">
+        <button type="button" className="ghost" onClick={onClose}>
+          {t('cancel')}
+        </button>
+        <button type="button" onClick={buy} disabled={busy || !open} data-testid="buy">
+          {t('buy').replace('{price}', PRICE_NOK)}
+        </button>
+      </div>
     </Dialog>
   );
 }
