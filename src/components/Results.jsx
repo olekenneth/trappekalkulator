@@ -1,62 +1,133 @@
-import React from 'react';
-import { getTranslation } from '../utils/i18n';
-import { convertUnit } from '../utils/calculations';
+import { passes } from '../core/stair';
 
-export function Results({ dimensions, stepDetails, unit, lang }) {
-  const t = (key) => getTranslation(lang, key);
+const Item = ({ label, value, help, id }) => (
+  <div className="item">
+    <dt>{label}</dt>
+    <dd data-testid={id}>
+      {value}
+      {help && <small>{help}</small>}
+    </dd>
+  </div>
+);
 
-  const formatValue = (value, sourceUnit = 'cm') => {
-    const converted = convertUnit(value, sourceUnit, unit);
-    return Math.round(converted * 10) / 10;
-  };
-
+export function KeyNumbers({ d, t, f }) {
   return (
-    <div className="results">
-      <h2>{t('results')}</h2>
-      
-      <div className="result-grid">
-        <div className="result-item">
-          <span className="label">{t('totalHeight')} (B):</span>
-          <span className="value">{formatValue(dimensions.height, 'cm')} {unit}</span>
-        </div>
-        
-        <div className="result-item">
-          <span className="label">{t('totalLength')} (A):</span>
-          <span className="value">{formatValue(dimensions.length, 'cm')} {unit}</span>
-        </div>
-        
-        <div className="result-item">
-          <span className="label">{t('hypotenusLength')} (C):</span>
-          <span className="value">{formatValue(dimensions.hypotenuse, 'cm')} {unit}</span>
-        </div>
-        
-        <div className="result-item">
-          <span className="label">{t('angleA')}:</span>
-          <span className="value">{Math.round(dimensions.angleA * 10) / 10}°</span>
-        </div>
-        
-        <div className="result-item">
-          <span className="label">{t('angleC')}:</span>
-          <span className="value">{Math.round(dimensions.angleC * 10) / 10}°</span>
-        </div>
-      </div>
+    <section className="card">
+      <h2>{t('result')}</h2>
+      <dl className="key">
+        <Item id="riser" label={t('riser')} value={`${f.n(d.riser, 1)} mm`} help={`× ${d.risers}`} />
+        <Item id="going" label={t('going')} value={`${f.n(d.going, 1)} mm`} help={`× ${d.goings}`} />
+        <Item id="formula" label={t('formula')} value={f.mm(d.formula)} />
+        <Item id="pitch" label={t('pitch')} value={f.deg(d.angle)} />
+        <Item id="run" label={t('totalRun')} value={f.len(d.run)} />
+        <Item id="height" label={t('totalHeight')} value={f.len(d.height)} />
+      </dl>
+    </section>
+  );
+}
 
-      {stepDetails && (
+export function Checks({ d, t, f }) {
+  const ok = passes(d);
+  return (
+    <section className={`card checks ${ok ? 'ok' : 'bad'}`} data-testid="checks" data-ok={ok}>
+      <h2>{d.profile.tek ? t('checksTitleTek') : t('checksTitleAdvice')}</h2>
+      <p className="verdict">{ok ? `✓ ${t('allOk')}` : `⚠ ${t('notOk')}`}</p>
+      <ul>
+        {d.checks.map((c) => (
+          <li key={c.id} className={c.ok ? 'pass' : c.kind === 'krav' ? 'fail' : 'warn'} data-check={c.id} data-ok={c.ok}>
+            <span className="mark" aria-hidden="true">
+              {c.ok ? '✓' : c.kind === 'krav' ? '✕' : '!'}
+            </span>
+            <span>
+              {t(`check_${c.id}`)(c, f)}
+              <small>
+                {t(`kind_${c.kind}`)}
+                {c.ref ? ` · TEK17 ${c.ref}` : ''}
+              </small>
+            </span>
+          </li>
+        ))}
+      </ul>
+      <p className="help">{t('disclaimer')}</p>
+      <p className="help">
+        <a href="https://www.dibk.no/regelverk/byggteknisk-forskrift-tek17/12/iii/12-14" target="_blank" rel="noreferrer">
+          {t('source')}
+        </a>
+      </p>
+    </section>
+  );
+}
+
+export function Alternatives({ d, t, f, choose }) {
+  const list = d.alternatives.filter((a) => Math.abs(a.risers - d.risers) <= 2 || a.risers === d.best);
+  if (list.length < 2) return null;
+  return (
+    <section className="card no-print">
+      <h2>{t('alternatives')}</h2>
+      <p className="help">{t('alternativesHelp')}</p>
+      <div className="scroll-x">
+      <table className="alts">
+        <thead>
+          <tr>
+            <th>{t('risers')}</th>
+            <th>{t('riser')}</th>
+            <th>{t('going')}</th>
+            <th>2R + G</th>
+            <th>{t('pitch')}</th>
+            <th />
+          </tr>
+        </thead>
+        <tbody>
+          {list.map((a) => (
+            <tr key={a.risers} className={a.risers === d.risers ? 'current' : ''} data-alt={a.risers} onClick={() => choose(a.risers)}>
+              <td>
+                <button type="button" className="link" onClick={() => choose(a.risers)}>
+                  {a.risers}
+                </button>
+                {a.risers === d.best && <span className="tag">{t('suggested')}</span>}
+              </td>
+              <td>{f.n(a.riser, 1)}</td>
+              <td>{f.n(a.going, 1)}</td>
+              <td>{f.n(a.formula, 0)}</td>
+              <td>{f.deg(a.angle)}</td>
+              <td className={a.ok ? 'pass' : 'fail'}>{a.ok ? t('fits') : t('fitsNot')}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      </div>
+    </section>
+  );
+}
+
+export function Stringer({ d, t, f }) {
+  const s = d.stringer;
+  return (
+    <section className="card">
+      <h2>{t('stringerTitle')}</h2>
+      <dl className="list">
+        <Item id="stepAlong" label={t('stepAlong')} value={`${f.n(s.step, 1)} mm`} />
+        <Item id="levelCut" label={t('levelCut')} value={f.deg(s.levelCut)} />
+        <Item id="plumbCut" label={t('plumbCut')} value={f.deg(s.plumbCut)} />
+        <Item id="firstRiser" label={t('firstRiser')} value={`${f.n(s.firstRiser, 1)} mm`} help={t('firstRiserHelp')} />
+        <Item id="pitchLength" label={t('pitchLength')} value={f.len(s.pitchLength)} />
+        <Item id="boardLength" label={t('boardLength')} value={f.m(s.boardLength)} />
+        <Item id="throat" label={t('throat')} value={f.mm(s.throat)} />
+      </dl>
+      {d.opening && (
         <>
-          <h3>{t('stepDetails')}</h3>
-          <div className="result-grid">
-            <div className="result-item">
-              <span className="label">{t('risePerStep')}:</span>
-              <span className="value">{formatValue(stepDetails.risePerStep, 'mm')} {unit}</span>
-            </div>
-            
-            <div className="result-item">
-              <span className="label">{t('runPerStep')}:</span>
-              <span className="value">{formatValue(stepDetails.runPerStep, 'mm')} {unit}</span>
-            </div>
-          </div>
+          <h3>{t('openingTitle')}</h3>
+          {d.opening.needed ? (
+            <dl className="list">
+              <Item id="openingLength" label={t('openingLength')} value={f.len(d.opening.length)} />
+              <Item id="openingFrom" label={t('openingFrom')} value={f.len(d.opening.from)} help={t('openingFromHelp')} />
+              <Item id="headroom" label={t('headroomUsed')} value={f.m(d.opening.headroom)} />
+            </dl>
+          ) : (
+            <p>{t('openingNone')}</p>
+          )}
         </>
       )}
-    </div>
+    </section>
   );
 }

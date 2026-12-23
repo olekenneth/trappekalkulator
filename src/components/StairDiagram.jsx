@@ -1,181 +1,104 @@
-import React from 'react';
-import { convertUnit } from '../utils/calculations';
+// The stair from the side, to scale: the steps, the stringer's underside, the floors and the main measurements.
+export function StairDiagram({ d, f, t }) {
+  const W = 800;
+  const H = 520;
+  const m = { left: 95, right: 70, top: 45, bottom: 70 };
+  const run = Math.max(d.run, 1);
+  const rise = Math.max(d.height, 1);
+  const scale = Math.min((W - m.left - m.right) / run, (H - m.top - m.bottom) / rise);
+  const x0 = m.left;
+  const y0 = H - m.bottom;
+  const X = (mm) => x0 + mm * scale;
+  const Y = (mm) => y0 - mm * scale;
 
-export function StairDiagram({ dimensions, steps, unit }) {
-  // SVG viewport dimensions
-  const width = 800;
-  const height = 500;
-  const margin = 80;
+  // The outline of the steps: up one riser, along one going.
+  const pts = [[0, 0]];
+  for (let i = 0; i < d.risers; i++) {
+    pts.push([i * d.going, (i + 1) * d.riser]);
+    if (i < d.goings) pts.push([(i + 1) * d.going, (i + 1) * d.riser]);
+  }
+  const steps = pts.map(([x, y]) => `${X(x).toFixed(1)},${Y(y).toFixed(1)}`).join(' ');
 
-  // Calculate scale to fit the triangle in viewport
-  const availableWidth = width - 2 * margin;
-  const availableHeight = height - 2 * margin;
-  const scaleX = availableWidth / dimensions.length;
-  const scaleY = availableHeight / dimensions.height;
-  const scale = Math.min(scaleX, scaleY);
-
-  // Scaled dimensions
-  const scaledLength = dimensions.length * scale;
-  const scaledHeight = dimensions.height * scale;
-
-  // Triangle points (origin at bottom-left)
-  const baseY = height - margin;
-  const baseX = margin;
-  
-  const points = {
-    bottom: { x: baseX, y: baseY }, // Bottom-left (B)
-    top: { x: baseX, y: baseY - scaledHeight }, // Top-left
-    right: { x: baseX + scaledLength, y: baseY } // Bottom-right (A)
-  };
-
-  // Format value for display
-  const formatValue = (value) => {
-    const converted = convertUnit(value, 'cm', unit);
-    return Math.round(converted * 10) / 10;
-  };
-
-  // Calculate step positions if steps are defined
-  const stepLines = [];
-  if (steps > 0) {
-    const risePerStep = dimensions.height / steps;
-    const runPerStep = dimensions.length / steps;
-    
-    // Steps should lie on top of hypotenuse C, starting from top-left going down-right
-    for (let i = 0; i < steps; i++) {
-      const currentLength = i * runPerStep * scale;
-      const nextLength = (i + 1) * runPerStep * scale;
-      const currentHeight = i * risePerStep * scale;
-      const nextHeight = (i + 1) * risePerStep * scale;
-      
-      // First: Horizontal tread (innsteg) - from top-left going right
-      stepLines.push({
-        type: 'horizontal',
-        x1: baseX + currentLength,
-        y1: points.top.y + currentHeight,
-        x2: baseX + nextLength,
-        y2: points.top.y + currentHeight,
-      });
-      
-      // Second: Vertical riser (opptrinn) - going down to hypotenuse
-      stepLines.push({
-        type: 'vertical',
-        x1: baseX + nextLength,
-        y1: points.top.y + currentHeight,
-        x2: baseX + nextLength,
-        y2: points.top.y + nextHeight,
-      });
-    }
+  // The underside of the stringer: parallel to the pitch, `throat` below the inner corners of the notches.
+  const { step, throat } = d.stringer;
+  let under = null;
+  if (step > 0 && throat > 0 && d.going > 0) {
+    const ox = (d.riser / step) * throat;
+    const oy = (-d.going / step) * throat;
+    const slope = d.riser / d.going;
+    // y = oy + (x - ox) * slope; from the floor (y = 0) to the end of the stair.
+    const xa = ox - oy / slope;
+    const xb = d.run;
+    const yb = oy + (xb - ox) * slope;
+    under = { x1: X(xa), y1: Y(0), x2: X(xb), y2: Y(yb) };
   }
 
+  const mid = Math.max(0, Math.floor(d.risers / 2) - 1);
+  const op = d.opening;
+  const dim = { stroke: '#64748b', strokeWidth: 1 };
+
   return (
-    <svg 
-      viewBox={`0 0 ${width} ${height}`} 
-      className="stair-diagram"
-      xmlns="http://www.w3.org/2000/svg"
-    >
-      {/* Triangle outline */}
-      <polygon
-        points={`${points.bottom.x},${points.bottom.y} ${points.top.x},${points.top.y} ${points.right.x},${points.right.y}`}
-        fill="none"
-        stroke="#333"
-        strokeWidth="2"
-      />
-
-      {/* Step lines */}
-      {stepLines.map((line, idx) => (
-        <line
-          key={idx}
-          x1={line.x1}
-          y1={line.y1}
-          x2={line.x2}
-          y2={line.y2}
-          stroke="#666"
-          strokeWidth="1.5"
-        />
-      ))}
-
-      {/* Dimension lines and labels */}
-      
-      {/* Height (B) - left side */}
-      <line
-        x1={baseX - 20}
-        y1={baseY}
-        x2={baseX - 20}
-        y2={points.top.y}
-        stroke="#999"
-        strokeWidth="1"
-        markerStart="url(#arrowhead)"
-        markerEnd="url(#arrowhead)"
-      />
-      <text
-        x={baseX - 30}
-        y={(baseY + points.top.y) / 2}
-        textAnchor="end"
-        className="dimension-label"
-      >
-        B: {formatValue(dimensions.height)} {unit}
-      </text>
-
-      {/* Length (A) - bottom */}
-      <line
-        x1={baseX}
-        y1={baseY + 20}
-        x2={points.right.x}
-        y2={baseY + 20}
-        stroke="#999"
-        strokeWidth="1"
-        markerStart="url(#arrowhead)"
-        markerEnd="url(#arrowhead)"
-      />
-      <text
-        x={(baseX + points.right.x) / 2}
-        y={baseY + 40}
-        textAnchor="middle"
-        className="dimension-label"
-      >
-        A: {formatValue(dimensions.length)} {unit}
-      </text>
-
-      {/* Hypotenuse (C) - diagonal */}
-      <text
-        x={(points.top.x + points.right.x) / 2 + 10}
-        y={(points.top.y + points.right.y) / 2}
-        textAnchor="middle"
-        className="dimension-label"
-      >
-        C: {formatValue(dimensions.hypotenuse)} {unit}
-      </text>
-
-      {/* Angles */}
-      <text
-        x={baseX + 40}
-        y={baseY - 10}
-        className="angle-label"
-      >
-        ∠A: {Math.round(dimensions.angleA * 10) / 10}°
-      </text>
-
-      <text
-        x={points.right.x - 40}
-        y={baseY - 10}
-        className="angle-label"
-      >
-        ∠C: {Math.round(dimensions.angleC * 10) / 10}°
-      </text>
-
-      {/* Arrow marker definition */}
+    <svg viewBox={`0 0 ${W} ${H}`} className="stair-diagram" role="img" aria-label={t('drawing')} xmlns="http://www.w3.org/2000/svg">
       <defs>
-        <marker
-          id="arrowhead"
-          markerWidth="10"
-          markerHeight="10"
-          refX="5"
-          refY="5"
-          orient="auto"
-        >
-          <polygon points="0 0, 10 5, 0 10" fill="#999" />
+        <marker id="arr" markerWidth="8" markerHeight="8" refX="4" refY="4" orient="auto-start-reverse">
+          <path d="M0,1 L7,4 L0,7 z" fill="#64748b" />
         </marker>
       </defs>
+
+      {/* The floor above, and the hole in it when a ceiling height is given */}
+      {op ? (
+        <>
+          <rect x={X(0) - 60} y={Y(d.height)} width={Math.max(0, X(op.from) - X(0) + 60)} height={Math.max(2, op.slab * scale)} fill="#e2e8f0" stroke="#94a3b8" />
+          {op.needed && (
+            <>
+              <line x1={X(op.from)} y1={Y(d.height) - 14} x2={X(d.run)} y2={Y(d.height) - 14} {...dim} markerStart="url(#arr)" markerEnd="url(#arr)" />
+              <text x={(X(op.from) + X(d.run)) / 2} y={Y(d.height) - 20} textAnchor="middle" className="dim">
+                {t('openingTitle')}: {f.len(op.length)}
+              </text>
+            </>
+          )}
+        </>
+      ) : null}
+      <line x1={X(d.run)} y1={Y(d.height)} x2={W - 10} y2={Y(d.height)} stroke="#334155" strokeWidth="3" />
+      <text x={W - 12} y={Y(d.height) - 8} textAnchor="end" className="note">
+        {t('floorAbove')}
+      </text>
+
+      {/* The floor below */}
+      <line x1={10} y1={Y(0)} x2={W - 10} y2={Y(0)} stroke="#334155" strokeWidth="3" />
+
+      {/* Stringer underside and steps */}
+      {under && <line {...under} stroke="#b45309" strokeWidth="1.5" strokeDasharray="6 4" />}
+      <polyline points={steps} fill="none" stroke="#0f172a" strokeWidth="2.5" strokeLinejoin="round" />
+
+      {/* Height */}
+      <line x1={x0 - 30} y1={Y(0)} x2={x0 - 30} y2={Y(d.height)} {...dim} markerStart="url(#arr)" markerEnd="url(#arr)" />
+      <text x={x0 - 38} y={(Y(0) + Y(d.height)) / 2} textAnchor="middle" className="dim" transform={`rotate(-90 ${x0 - 38} ${(Y(0) + Y(d.height)) / 2})`}>
+        {f.len(d.height)}
+      </text>
+
+      {/* Run */}
+      <line x1={X(0)} y1={y0 + 28} x2={X(d.run)} y2={y0 + 28} {...dim} markerStart="url(#arr)" markerEnd="url(#arr)" />
+      <text x={(X(0) + X(d.run)) / 2} y={y0 + 48} textAnchor="middle" className="dim">
+        {f.len(d.run)}
+      </text>
+
+      {/* One riser and one going, on a step in the middle */}
+      {d.goings > 0 && (
+        <>
+          <text x={X(mid * d.going) - 8} y={Y((mid + 0.5) * d.riser) - 6} textAnchor="end" className="dim small">
+            ↔ {f.mm(d.going)}
+          </text>
+          <text x={X(mid * d.going) - 8} y={Y((mid + 0.5) * d.riser) + 11} textAnchor="end" className="dim small">
+            ↕ {f.mm(d.riser)}
+          </text>
+        </>
+      )}
+
+      {/* Pitch */}
+      <text x={X(d.run * 0.72)} y={Y(d.height * 0.3)} className="dim">
+        {f.deg(d.angle)}
+      </text>
     </svg>
   );
 }
