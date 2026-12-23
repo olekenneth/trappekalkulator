@@ -68,7 +68,10 @@ function App() {
     } catch {
       // nothing to resume
     }
-    if (intent === 'save' || intent === 'pro') setDialog(intent);
+    if (intent === 'save') setDialog('save');
+    if (intent === 'pro') setDialog(currentId ? 'pro' : 'save:pro');
+    // Only when the login completes; which draft is open is read once, then.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loggedIn]);
 
   const save = async () => {
@@ -86,6 +89,7 @@ function App() {
     const draft = await account.saveNew(name, state);
     remember(draft.id);
     setNotice({ kind: 'good', key: 'saved' });
+    return draft;
   };
 
   // Back from Stripe: ?pro=ok&session=cs_… (paid, ask the server) or ?pro=avbrutt.
@@ -99,22 +103,32 @@ function App() {
       setNotice({ kind: 'info', key: 'proCancelled' });
     } else if (back.pro === 'ok' && back.session) {
       confirmPurchase(back.session)
-        .then((pro) => setNotice(pro ? { kind: 'good', key: 'proThanks' } : { kind: 'info', key: 'proPending' }))
+        .then((draft) => setNotice(draft?.pro.ok ? { kind: 'good', key: 'proThanks' } : { kind: 'info', key: 'proPending' }))
         .catch(() => setNotice({ kind: 'info', key: 'proPending' }));
     }
   }, [back, confirmPurchase]);
 
   const [busyPdf, setBusyPdf] = useState(null);
-  // The server says whether this account has Pro; only then is the PDF code fetched at all.
+  // The drawings are bought for one saved stair. Saving first makes the server look at the stair that is on the
+  // screen; it answers whether the drawings are open for it, and only then is the PDF code fetched at all.
   const download = async (kind) => {
     if (!account.user) return setDialog('login:pro');
+    if (!current) return setDialog('save:pro');
+    // Another stair than the one the drawings were bought for: say so, and do not save over the one that was paid.
+    if (current.pro.paid && Math.abs(d.height - current.pro.height) > 100) {
+      return setNotice({ kind: 'info', key: 'proOtherStair', arg: f.len(current.pro.height) });
+    }
     setBusyPdf(kind);
     try {
-      const user = await account.refresh();
-      if (!user) return setDialog('login:pro');
-      if (!user.pro) return setDialog('pro');
-      const { buildPdf, fileName } = await import('./pdf/build.js');
-      buildPdf(kind, d, { lang, name: current?.name ?? '', t, f }).save(fileName(kind, current?.name, lang));
+      const draft = await account.update(current.id, { data: state });
+      if (draft.pro.ok) {
+        const { buildPdf, fileName } = await import('./pdf/build.js');
+        buildPdf(kind, d, { lang, name: draft.name, t, f }).save(fileName(kind, draft.name, lang));
+      } else if (draft.pro.paid) {
+        setNotice({ kind: 'info', key: 'proOtherStair', arg: f.len(draft.pro.height) });
+      } else {
+        setDialog('pro');
+      }
     } catch {
       setNotice({ kind: 'error', key: 'pdfFailed' });
     } finally {
@@ -189,7 +203,7 @@ function App() {
       )}
       {notice && (
         <p className={`notice no-print ${notice.kind}`} role="status" data-testid="notice">
-          {t(notice.key)}{' '}
+          {typeof t(notice.key) === 'function' ? t(notice.key)(notice.arg) : t(notice.key)}{' '}
           <button type="button" className="link" onClick={() => setNotice(null)}>
             {t('close')}
           </button>
@@ -233,18 +247,27 @@ function App() {
               ))}
             </div>
             <p className="help" data-testid="pro-status">
-              {account.user?.pro ? t('proHave') : t('proPrice').replace('{price}', PRICE_NOK)}
+              {current?.pro.ok && !dirty ? t('proHave') : t('proPrice').replace('{price}', PRICE_NOK)}
             </p>
           </section>
         </div>
       </main>
 
       {dialog?.startsWith('login:') && <LoginDialog t={t} intent={dialog.slice(6)} onClose={() => setDialog(null)} />}
-      {dialog === 'save' && <SaveDialog t={t} suggestion={current ? `${current.name} 2` : t('defaultName').replace('{h}', f.len(d.height))} onSave={saveAs} onClose={() => setDialog(null)} />}
+      {dialog?.startsWith('save') && (
+        <SaveDialog
+          t={t}
+          forPro={dialog === 'save:pro'}
+          suggestion={current ? `${current.name} 2` : t('defaultName').replace('{h}', f.len(d.height))}
+          onSave={saveAs}
+          onClose={() => setDialog(null)}
+          onDone={() => setDialog(dialog === 'save:pro' ? 'pro' : null)}
+        />
+      )}
       {dialog === 'drafts' && account.user && (
         <DraftsDialog t={t} lang={lang} account={account} current={current} onOpen={openDraft} onClose={() => setDialog(null)} onSaveAs={() => setDialog('save')} onForget={() => remember(null)} />
       )}
-      {dialog === 'pro' && account.user && <ProDialog t={t} open={account.info.pro === 'on'} test={account.info.test} onClose={() => setDialog(null)} />}
+      {dialog === 'pro' && account.user && current && <ProDialog t={t} draft={current} open={account.info.pro === 'on'} test={account.info.test} onClose={() => setDialog(null)} />}
 
       <footer>
         <p className="no-print">

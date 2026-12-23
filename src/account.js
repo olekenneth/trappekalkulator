@@ -76,11 +76,11 @@ export function useAccount() {
     setDrafts([]);
   }, []);
 
-  /** Back from Stripe's page: the server asks Stripe about the session and answers whether the account has Pro now. */
+  /** Back from Stripe's page: the server asks Stripe about the session and answers with the draft it opened. */
   const confirmPurchase = useCallback(async (session) => {
-    const { user: u } = await api('POST', '/api/pro/confirm', { session });
-    setUser(u);
-    return u.pro;
+    const { draft } = await api('POST', '/api/pro/confirm', { session });
+    if (draft) setDrafts((list) => list.map((d) => (d.id === draft.id ? draft : d)));
+    return draft;
   }, []);
 
   return { user, info, drafts, refresh, confirmPurchase, saveNew, update, remove, deleteAccount };

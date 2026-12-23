@@ -74,7 +74,7 @@ createServer(async (req, res) => {
   // --- A stand-in for Stripe: prices, Checkout sessions and a "hosted page" that pays at once ----------------------
   if (url.pathname.startsWith('/v1/') && req.headers.authorization !== 'Bearer sk_test_local') return send(res, 401, { error: { message: 'bad key' } });
   if (url.pathname === '/v1/prices') {
-    return send(res, 200, { data: q.getAll('lookup_keys[]').includes('trappekalkulator_pro_lifetime') ? [{ id: 'price_test', metadata: { tax_rate: 'txr_test' } }] : [] });
+    return send(res, 200, { data: q.getAll('lookup_keys[]').includes('trappekalkulator_pro_stair') ? [{ id: 'price_test', metadata: { tax_rate: 'txr_test' } }] : [] });
   }
   if (url.pathname === '/v1/checkout/sessions' && req.method === 'POST') {
     let body = '';
@@ -84,7 +84,7 @@ createServer(async (req, res) => {
     let s = [...sessions.values()].find((x) => x.key === key);
     if (!s) {
       const id = `cs_test_${randomBytes(12).toString('hex')}`;
-      s = { key, id, form, payment_status: 'unpaid', payment_intent: `pi_test_${randomBytes(8).toString('hex')}`, metadata: { user_id: form.get('metadata[user_id]'), product: form.get('metadata[product]') } };
+      s = { key, id, form, payment_status: 'unpaid', payment_intent: `pi_test_${randomBytes(8).toString('hex')}`, metadata: { user_id: form.get('metadata[user_id]'), draft_id: form.get('metadata[draft_id]'), product: form.get('metadata[product]') } };
       sessions.set(id, s);
     }
     return send(res, 200, { id: s.id, url: `${ISSUER}/pay/${s.id}` });

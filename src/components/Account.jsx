@@ -46,7 +46,7 @@ export function LoginDialog({ t, onClose, intent }) {
   );
 }
 
-export function SaveDialog({ t, onClose, onSave, suggestion }) {
+export function SaveDialog({ t, onClose, onSave, onDone, suggestion, forPro = false }) {
   const [name, setName] = useState(suggestion);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
@@ -57,7 +57,7 @@ export function SaveDialog({ t, onClose, onSave, suggestion }) {
     setError(null);
     try {
       await onSave(name.trim());
-      onClose();
+      (onDone ?? onClose)();
     } catch (err) {
       setError(err.code === 'too_many' ? t('tooMany') : t('saveFailed'));
       setBusy(false);
@@ -66,6 +66,7 @@ export function SaveDialog({ t, onClose, onSave, suggestion }) {
   return (
     <Dialog title={t('saveTitle')} onClose={onClose} testid="save-dialog">
       <form onSubmit={submit}>
+        {forPro && <p>{t('saveForPro')}</p>}
         <label htmlFor="draft-name">{t('draftName')}</label>
         <input id="draft-name" className="text-input" value={name} maxLength={80} autoFocus onChange={(e) => setName(e.target.value)} />
         {error && <p className="notice error">{error}</p>}
@@ -91,7 +92,7 @@ export function DraftsDialog({ t, lang, account, current, onOpen, onClose, onSav
     if (name && name.trim() && name.trim() !== d.name) await account.update(d.id, { name: name.trim().slice(0, 80) });
   };
   const remove = async (d) => {
-    if (!window.confirm(t('confirmDelete').replace('{name}', d.name))) return;
+    if (!window.confirm(t(d.pro?.paid ? 'confirmDeletePaid' : 'confirmDelete').replace('{name}', d.name))) return;
     await account.remove(d.id);
     if (current?.id === d.id) onForget();
   };
@@ -116,6 +117,7 @@ export function DraftsDialog({ t, lang, account, current, onOpen, onClose, onSav
                   {d.name}
                 </button>
                 {current?.id === d.id && <span className="tag">{t('open')}</span>}
+                {d.pro?.paid && <span className="tag paid">{t('paidTag')}</span>}
                 <small>
                   {t('changed')} {date(d.updatedAt)}
                 </small>
@@ -140,7 +142,6 @@ export function DraftsDialog({ t, lang, account, current, onOpen, onClose, onSav
       </div>
 
       <h3>{t('account')}</h3>
-      <p className="help">{account.user?.pro ? t('accountPro') : t('accountFree')}</p>
       <p className="help">{t('accountAbout')}</p>
       <div className="actions">
         <button type="button" className="ghost" onClick={logout} data-testid="logout">
@@ -156,20 +157,20 @@ export function DraftsDialog({ t, lang, account, current, onOpen, onClose, onSav
           </button>
         )}
       </div>
-      {confirmAccount && <p className="help">{account.user?.pro ? t('deleteAccountWarnPro') : t('deleteAccountWarn')}</p>}
+      {confirmAccount && <p className="help">{account.drafts.some((x) => x.pro?.paid) ? t('deleteAccountWarnPro') : t('deleteAccountWarn')}</p>}
     </Dialog>
   );
 }
 
 /** What Pro is and what it costs, and the way to Stripe's payment page. */
-export function ProDialog({ t, onClose, open, test }) {
+export function ProDialog({ t, onClose, open, test, draft }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const buy = async () => {
     setBusy(true);
     setError(null);
     try {
-      const { url } = await api('POST', '/api/pro/checkout', { returnTo: window.location.pathname + window.location.search });
+      const { url } = await api('POST', '/api/pro/checkout', { draftId: draft.id, returnTo: window.location.pathname + window.location.search });
       window.location.href = url;
     } catch (e) {
       setError(e.code === 'already_pro' ? t('proHave') : t('buyFailed'));
@@ -179,7 +180,7 @@ export function ProDialog({ t, onClose, open, test }) {
   return (
     <Dialog title={t('proDialogTitle')} onClose={onClose} testid="pro-dialog">
       <div className="pro">
-        <p>{t('proIntro')}</p>
+        <p data-testid="pro-for">{t('proFor').replace('{name}', draft.name)}</p>
         <ul>
           <li>{t('proPlan')}</li>
           <li>{t('proWorkshop')}</li>

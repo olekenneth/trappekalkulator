@@ -4,7 +4,7 @@
 //
 //   node scripts/stripe-setup.mjs --key-file <file with the secret key> --out <env file to write> --api <address of the site>
 //
-// It makes: the product "Trappekalkulator Pro", the price (PRICE_NOK in src/config.js, once, tax included, lookup key trappekalkulator_pro_lifetime), a
+// It makes: the product "Trappekalkulator Pro", the price (PRICE_NOK in src/config.js, once per stair, tax included, lookup key trappekalkulator_pro_stair), a
 // tax rate (25 % VAT, included; its id is noted on the price) and
 // the webhook endpoint of the Worker (<api>/stripe/webhook). It writes STRIPE_WEBHOOK_SECRET to --out (mode 600) and
 // prints no secret. The Stripe account has other products: nothing that is not marked as ours is touched.
@@ -19,8 +19,9 @@ if (!args["key-file"] || !args.out || !args.api) {
 const KEY = fs.readFileSync(args["key-file"], "utf8").trim();
 const API = args.api.replace(/\/+$/, "");
 const PRODUCT = "trappekalkulator-pro";
-const LOOKUP = "trappekalkulator_pro_lifetime";
+const LOOKUP = "trappekalkulator_pro_stair";
 const AMOUNT = PRICE_NOK * 100;
+const DESCRIPTION = "Trappekalkulator Pro: working drawings as PDF for one stair you have calculated and saved (the stair to scale, stringer layout, cut list), a workshop sheet and a step template at full size. One payment per stair.";
 const EVENTS = ["checkout.session.completed", "checkout.session.async_payment_succeeded", "charge.refunded"];
 
 async function stripe(method, path, form) {
@@ -64,13 +65,19 @@ let product = (await all("/products")).find((p) => p.metadata?.product === PRODU
 if (!product) {
   product = await stripe("POST", "/products", [
     ["name", "Trappekalkulator Pro"],
-    ["description", "Trappekalkulator Pro: working drawings as PDF for the stairs you calculate (the stair to scale, stringer layout, cut list), a workshop sheet and a step template at full size. One payment, yours for good."],
+    ["description", DESCRIPTION],
     ["metadata[product]", PRODUCT],
     // What the bank statement says: the Stripe account has other products too.
     ["statement_descriptor", "TRAPPEKALKULATOR"],
   ]);
   console.log(`product: made ${product.id}`);
-} else console.log(`product: have ${product.id}`);
+} else {
+  console.log(`product: have ${product.id}`);
+  if (product.description !== DESCRIPTION) {
+    await stripe("POST", `/products/${product.id}`, [["description", DESCRIPTION]]);
+    console.log("product: description updated");
+  }
+}
 
 // The price: paid once
 const prices = (await stripe("GET", "/prices", [["lookup_keys[]", LOOKUP], ["active", "true"]])).data;
@@ -85,11 +92,18 @@ if (!price) {
     ["lookup_key", LOOKUP],
     // The lookup key moves to this price from an older one of ours, if there is one.
     ["transfer_lookup_key", "true"],
-    ["nickname", "Trappekalkulator Pro, lifetime"],
+    ["nickname", "Trappekalkulator Pro, one stair"],
     ["metadata[product]", PRODUCT],
   ]);
   console.log(`price: made ${price.id}`);
 } else console.log(`price: have ${price.id}`);
+// Older prices of ours (another amount or another model) are closed, so nothing can be sold at them.
+for (const old of (await stripe("GET", "/prices", [["product", product.id], ["active", "true"], ["limit", "100"]])).data) {
+  if (old.id !== price.id) {
+    await stripe("POST", `/prices/${old.id}`, [["active", "false"]]);
+    console.log(`price: closed the old ${old.id}`);
+  }
+}
 
 // The tax rate: 25 % Norwegian VAT, inside the price, so the receipt shows it. The Worker finds it through the
 // price's metadata, so nothing has to be configured there.

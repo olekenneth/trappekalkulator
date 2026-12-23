@@ -20,7 +20,17 @@ export class Store extends DurableObject {
     `);
     // Added later: whether a purchase was made with Stripe's live or test key. Pro from a test purchase must not
     // count once the live key is in place.
-    for (const alter of ['ALTER TABLE users ADD COLUMN pro_live INTEGER', 'ALTER TABLE purchases ADD COLUMN livemode INTEGER']) {
+    // And later still: the drawings are bought for one saved stair, so the purchase is noted on the draft.
+    // (users.pro_since and users.pro_live are from the short time Pro belonged to the account; nothing reads them.)
+    const added = [
+      'ALTER TABLE users ADD COLUMN pro_live INTEGER',
+      'ALTER TABLE purchases ADD COLUMN livemode INTEGER',
+      'ALTER TABLE purchases ADD COLUMN draft_id TEXT',
+      'ALTER TABLE drafts ADD COLUMN paid_at INTEGER',
+      'ALTER TABLE drafts ADD COLUMN paid_live INTEGER',
+      'ALTER TABLE drafts ADD COLUMN paid_height REAL',
+    ];
+    for (const alter of added) {
       try {
         this.sql.exec(alter);
       } catch {
@@ -30,7 +40,7 @@ export class Store extends DurableObject {
   }
 
   #user(row) {
-    return row ? { id: row.id, createdAt: row.created_at, proSince: row.pro_since, proLive: row.pro_live === 1 } : null;
+    return row ? { id: row.id, createdAt: row.created_at } : null;
   }
 
   /** The account of a subject, made at first login. */
@@ -68,7 +78,13 @@ export class Store extends DurableObject {
   // --- Drafts ---------------------------------------------------------------------------------------------------
 
   #draft(r) {
-    return { id: r.id, name: r.name, data: JSON.parse(r.data), createdAt: r.created_at, updatedAt: r.updated_at };
+    const paid = r.paid_at != null ? { at: r.paid_at, live: r.paid_live === 1, height: r.paid_height } : null;
+    return { id: r.id, name: r.name, data: JSON.parse(r.data), createdAt: r.created_at, updatedAt: r.updated_at, paid };
+  }
+
+  getDraft(userId, id) {
+    const row = this.sql.exec('SELECT * FROM drafts WHERE id = ? AND user_id = ?', id, userId).toArray()[0];
+    return row ? this.#draft(row) : null;
   }
 
   listDrafts(userId) {
@@ -102,12 +118,15 @@ export class Store extends DurableObject {
     return this.sql.exec('INSERT OR IGNORE INTO stripe_events (id, at) VALUES (?, ?)', id, now).rowsWritten > 0;
   }
 
-  /** Records a paid Checkout session and gives its account Pro. Safe to call again for the same session. */
-  grantPro(userId, purchase, now) {
-    if (!this.userById(userId)) return false;
+  /**
+   * Records a paid Checkout session and opens the drawings of the draft it was for. `height` is the stair's height
+   * at that moment: the purchase is for that stair. Safe to call again for the same session.
+   */
+  unlockDraft(userId, draftId, purchase, height, now) {
+    if (!this.getDraft(userId, draftId)) return false;
     this.ctx.storage.transactionSync(() => {
       this.sql.exec(
-        "INSERT INTO purchases (id, user_id, payment_intent, amount, currency, status, at, livemode) VALUES (?, ?, ?, ?, ?, 'paid', ?, ?) ON CONFLICT (id) DO NOTHING",
+        "INSERT INTO purchases (id, user_id, payment_intent, amount, currency, status, at, livemode, draft_id) VALUES (?, ?, ?, ?, ?, 'paid', ?, ?, ?) ON CONFLICT (id) DO NOTHING",
         purchase.id,
         userId,
         purchase.paymentIntent,
@@ -115,32 +134,37 @@ export class Store extends DurableObject {
         purchase.currency,
         now,
         purchase.live ? 1 : 0,
+        draftId,
       );
-      // A refunded session must not give Pro back when its event is delivered again.
-      if (this.sql.exec("SELECT 1 FROM purchases WHERE id = ? AND status = 'paid'", purchase.id).toArray().length) {
-        // A live purchase replaces Pro that came from a test purchase; a test purchase never replaces a live one.
-        this.sql.exec('UPDATE users SET pro_since = CASE WHEN pro_since IS NULL OR pro_live < ?1 THEN ?2 ELSE pro_since END, pro_live = MAX(COALESCE(pro_live, 0), ?1) WHERE id = ?3', purchase.live ? 1 : 0, now, userId);
-      }
+      // Only the first delivery opens anything: a refunded session must not open the draft again when its event is
+      // replayed, and a replay must not move the height the purchase was for.
+      const fresh = this.sql.exec("SELECT 1 FROM purchases WHERE id = ? AND status = 'paid' AND at = ?", purchase.id, now).toArray().length;
+      if (fresh) this.sql.exec('UPDATE drafts SET paid_at = ?, paid_live = ?, paid_height = ? WHERE id = ?', now, purchase.live ? 1 : 0, height, draftId);
     });
     return true;
   }
 
-  /** A full refund: the purchase is marked, and Pro goes unless another paid purchase remains. */
+  /** A full refund: the purchase is marked and its draft is closed again. */
   refund(paymentIntent) {
     const row = this.sql.exec('SELECT * FROM purchases WHERE payment_intent = ?', paymentIntent).toArray()[0];
     if (!row) return false;
     this.ctx.storage.transactionSync(() => {
       this.sql.exec("UPDATE purchases SET status = 'refunded' WHERE id = ?", row.id);
-      if (row.user_id && !this.sql.exec("SELECT 1 FROM purchases WHERE user_id = ? AND status = 'paid'", row.user_id).toArray().length) {
-        this.sql.exec('UPDATE users SET pro_since = NULL, pro_live = NULL WHERE id = ?', row.user_id);
-      }
+      if (row.draft_id) this.sql.exec('UPDATE drafts SET paid_at = NULL, paid_live = NULL, paid_height = NULL WHERE id = ?', row.draft_id);
     });
     return true;
   }
 
+  /** Whether a session has been recorded already (so its draft is not looked at twice). */
+  hasPurchase(id) {
+    return this.sql.exec('SELECT 1 FROM purchases WHERE id = ?', id).toArray().length > 0;
+  }
+
   // --- Local tests only (guarded by the Worker) -----------------------------------------------------------------
 
-  devSetPro(userId, on, now) {
-    this.sql.exec('UPDATE users SET pro_since = ?, pro_live = 0 WHERE id = ?', on ? now : null, userId);
+  devUnlock(userId, draftId, height, now) {
+    if (!this.getDraft(userId, draftId)) return false;
+    this.sql.exec('UPDATE drafts SET paid_at = ?, paid_live = 0, paid_height = ? WHERE id = ?', now, height, draftId);
+    return true;
   }
 }

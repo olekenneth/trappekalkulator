@@ -702,3 +702,8 @@ footer a {
 .drafts li {
   flex-wrap: wrap;
 }
+
+.tag.paid {
+  background: #dcfce7;
+  color: #166534;
+}

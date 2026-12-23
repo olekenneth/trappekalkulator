@@ -1,5 +1,6 @@
 // The account side of the calculator: login with Trygwe, saved drafts and (in stripe.js) the Pro purchase.
 // The calculator itself is static files and needs none of this; an ordinary visitor never reaches the Worker's code.
+import { spanOf } from '../src/core/stair.js';
 import { sanitize } from '../src/core/urlstate.js';
 import { finishLogin, LOGIN_TTL_MS, openLogin, readPurge, sealLogin, startLogin } from './oidc.js';
 import { checkout, liveMode, PRODUCT, readEvent, session as stripeSession, StripeError } from './stripe.js';
@@ -145,12 +146,20 @@ async function devLogin(env, url, now) {
   if (!devMode(env, url)) return new Response('Not found', { status: 404 });
   const sub = url.searchParams.get('sub') ?? '';
   if (!/^[A-Za-z0-9_-]{3,60}$/.test(sub)) return new Response('bad sub', { status: 400 });
-  const user = await store(env).ensureUser(sub, now);
-  if (url.searchParams.has('pro')) await store(env).devSetPro(user.id, url.searchParams.get('pro') === '1', now);
+  await store(env).ensureUser(sub, now);
   return redirect(safeReturn(url.searchParams.get('til')), await sessionCookies(env, url, sub, now));
 }
 
 // --- /stripe ------------------------------------------------------------------------------------------------------
+
+/** Opens the drawings a paid session was for. False when the account or the draft is gone. */
+async function unlock(db, s, now) {
+  // Delivered before: the draft keeps the height it was bought for.
+  if (await db.hasPurchase(s.id)) return true;
+  const draft = await db.getDraft(s.userId, s.draftId);
+  if (!draft) return false;
+  return db.unlockDraft(s.userId, s.draftId, s, heightOf(draft.data), now);
+}
 
 // An event is only a reason to ask Stripe: what is stored is what Stripe answers about the session.
 async function webhook(request, env, now) {
@@ -164,17 +173,17 @@ async function webhook(request, env, now) {
   if (event.type === 'checkout.session.completed' || event.type === 'checkout.session.async_payment_succeeded') {
     if (o.metadata?.product !== PRODUCT) return json({ ok: true, ignored: 'not ours' });
     const s = await stripeSession(env, String(o.id));
-    if (!s.ours || !s.userId) return json({ ok: true, ignored: 'not ours' });
+    if (!s.ours || !s.userId || !s.draftId) return json({ ok: true, ignored: 'not ours' });
     if (!s.paid) return json({ ok: true, ignored: 'not paid' });
     if (s.live !== liveMode(env)) return json({ ok: true, ignored: 'other mode' });
-    const granted = await db.grantPro(s.userId, s, now);
-    // Paid, but the account was deleted in the meantime: nothing to give Pro to. Logged so it can be refunded by hand.
-    if (!granted) console.warn('paid session without an account', s.id, s.paymentIntent);
-    return json({ ok: true, ...(granted ? {} : { ignored: 'no user' }) });
+    const granted = await unlock(db, s, now);
+    // Paid, but the account or the draft was deleted in the meantime: nothing to open. Logged so it can be refunded by hand.
+    if (!granted) console.warn('paid session without a draft', s.id, s.paymentIntent);
+    return json({ ok: true, ...(granted ? {} : { ignored: 'no draft' }) });
   }
 
   if (event.type === 'charge.refunded') {
-    // Only a full refund takes Pro away, and only for a payment we have recorded as ours.
+    // Only a full refund closes the drawings again, and only for a payment we have recorded as ours.
     const intent = typeof o.payment_intent === 'string' ? o.payment_intent : o.payment_intent?.id;
     if (!o.refunded || !intent) return json({ ok: true, ignored: 'partial' });
     if (!(await db.newStripeEvent(event.id, now))) return json({ ok: true, ignored: 'seen' });
@@ -186,9 +195,19 @@ async function webhook(request, env, now) {
 
 // --- /api ---------------------------------------------------------------------------------------------------------
 
-// Pro counts only when it was bought in the mode the Worker is in now: a test purchase gives nothing in live mode.
-const hasPro = (env, user) => user.proSince != null && user.proLive === liveMode(env);
-const publicUser = (env, user) => ({ pro: hasPro(env, user), proSince: hasPro(env, user) ? user.proSince : null, createdAt: user.createdAt });
+const publicUser = (user) => ({ createdAt: user.createdAt });
+
+// The drawings are bought for one stair. Its measurements may be adjusted afterwards (people measure again), but a
+// stair of another height is another stair.
+const SAME_STAIR_MM = 100;
+const heightOf = (data) => spanOf(sanitize(data)).height;
+
+/** A draft as the page sees it. `pro.ok` is what opens the PDFs: paid, in the mode the Worker is in, still that stair. */
+function publicDraft(env, d) {
+  const paid = d.paid != null && d.paid.live === liveMode(env);
+  const ok = paid && Math.abs(heightOf(d.data) - d.paid.height) <= SAME_STAIR_MM;
+  return { id: d.id, name: d.name, data: d.data, createdAt: d.createdAt, updatedAt: d.updatedAt, pro: { paid, ok, height: paid ? d.paid.height : null } };
+}
 
 function draftName(v) {
   if (typeof v !== 'string') throw new HttpError(400, 'bad_name');
@@ -207,7 +226,7 @@ async function api(request, env, url, now) {
   if (pathname === '/api/me' && method === 'GET') {
     const user = await currentUser(request, env, url, now);
     if (!user) return json({ user: null }, 200, { 'set-cookie': clearSession(url)[1] });
-    return json({ user: publicUser(env, user), pro: env.PRO === 'on' && env.STRIPE_SECRET_KEY ? 'on' : 'off', test: !liveMode(env) });
+    return json({ user: publicUser(user), pro: env.PRO === 'on' && env.STRIPE_SECRET_KEY ? 'on' : 'off', test: !liveMode(env) });
   }
 
   const user = await requireUser(request, env, url, now);
@@ -222,9 +241,11 @@ async function api(request, env, url, now) {
 
   if (pathname === '/api/pro/checkout' && method === 'POST') {
     if (env.PRO !== 'on' || !env.STRIPE_SECRET_KEY) throw new HttpError(503, 'pro_off');
-    if (hasPro(env, user)) throw new HttpError(409, 'already_pro');
     const body = await readJson(request);
-    return json({ url: await checkout(env, user.id, url.origin, safeReturn(body.returnTo), now) });
+    const draft = typeof body.draftId === 'string' ? await db.getDraft(user.id, body.draftId) : null;
+    if (!draft) throw new HttpError(404, 'not_found');
+    if (publicDraft(env, draft).pro.ok) throw new HttpError(409, 'already_pro');
+    return json({ url: await checkout(env, user.id, draft, url.origin, safeReturn(body.returnTo), now) });
   }
 
   // Back from Checkout: ask Stripe about that session instead of waiting for the webhook.
@@ -232,17 +253,28 @@ async function api(request, env, url, now) {
     const body = await readJson(request);
     if (typeof body.session !== 'string' || !/^cs_[A-Za-z0-9_]{10,200}$/.test(body.session)) throw new HttpError(400, 'bad_session');
     const s = await stripeSession(env, body.session);
-    if (s.ours && s.paid && s.userId === user.id && s.live === liveMode(env)) await db.grantPro(user.id, s, now);
-    return json({ user: publicUser(env, await db.userById(user.id)) });
+    const mine = s.ours && s.paid && s.userId === user.id && s.live === liveMode(env) && s.draftId;
+    if (mine) await unlock(db, s, now);
+    const draft = mine ? await db.getDraft(user.id, s.draftId) : null;
+    return json({ draft: draft ? publicDraft(env, draft) : null });
   }
 
-  if (pathname === '/api/drafts' && method === 'GET') return json({ drafts: await db.listDrafts(user.id) });
+  // Local tests only: open a draft's drawings without a payment.
+  const dev = pathname.match(/^\/api\/dev\/unlock\/([0-9a-f-]{36})$/);
+  if (dev && method === 'POST' && devMode(env, url)) {
+    const draft = await db.getDraft(user.id, dev[1]);
+    if (!draft) throw new HttpError(404, 'not_found');
+    await db.devUnlock(user.id, draft.id, heightOf(draft.data), now);
+    return json({ draft: publicDraft(env, await db.getDraft(user.id, draft.id)) });
+  }
+
+  if (pathname === '/api/drafts' && method === 'GET') return json({ drafts: (await db.listDrafts(user.id)).map((d) => publicDraft(env, d)) });
 
   if (pathname === '/api/drafts' && method === 'POST') {
     const body = await readJson(request);
     const draft = await db.createDraft(user.id, draftName(body.name), sanitize(body.data), now);
     if (!draft) throw new HttpError(409, 'too_many');
-    return json({ draft }, 201);
+    return json({ draft: publicDraft(env, draft) }, 201);
   }
 
   const m = pathname.match(/^\/api\/drafts\/([0-9a-f-]{36})$/);
@@ -250,7 +282,7 @@ async function api(request, env, url, now) {
     const body = await readJson(request);
     const draft = await db.updateDraft(user.id, m[1], body.name === undefined ? null : draftName(body.name), body.data === undefined ? null : sanitize(body.data), now);
     if (!draft) throw new HttpError(404, 'not_found');
-    return json({ draft });
+    return json({ draft: publicDraft(env, draft) });
   }
   if (m && method === 'DELETE') {
     if (!(await db.deleteDraft(user.id, m[1]))) throw new HttpError(404, 'not_found');

@@ -32,9 +32,9 @@ tråder på byggebolig.no, byggeguider (Talgo, Bergene Holm, Trex) og andre kalk
 - Lager: én SQLite-basert Durable Object (kontoen har brukt opp de 10 D1-databasene på gratisnivået).
   Tabeller: brukere, utkast, kjøp, behandlede Stripe-hendelser.
 - Innlogging: OIDC mot login.trygwe.no (klient `trappekalkulator`). Trygwe gir bare en `sub`; vi lagrer ikke navn eller e-post.
-- Betaling: Stripe Checkout, engangsbeløp «Trappekalkulator Pro» (forslag 49 kr inkl. mva.), ingen abonnement.
-  Webhook gir kontoen Pro. Bygges og testes i Stripes testmodus; eieren sier ja før live.
-- PDF lages i nettleseren (jsPDF, vektor). Serveren avgjør om kontoen har Pro; PDF-koden lastes først da. Koden er åpen,
+- Betaling: Stripe Checkout, engangsbeløp «Trappekalkulator Pro» på 99 kr inkl. mva. per trapp, ingen abonnement.
+  Kjøpet åpner tegningene for ett lagret utkast (webhook og retur fra Checkout). Bygges og testes i Stripes testmodus; eieren sier ja før live.
+- PDF lages i nettleseren (jsPDF, vektor). Serveren avgjør om tegningene er kjøpt for trappen; PDF-koden lastes først da. Koden er åpen,
   så sperren er en ærlig bom, ikke en kopisperre.
 - Kjøres først på `trappekalkulator.stengttunnel.workers.dev`. Domenene (staircalc.com, trappekalkulator.no) ligger hos
   Domeneshop og peker til GitHub Pages; flytting krever at eieren bytter navnetjenere.
@@ -52,14 +52,15 @@ tråder på byggebolig.no, byggeguider (Talgo, Bergene Holm, Trex) og andre kalk
 
 ## Valg som er tatt
 
-- Pro er ett kjøp som varer (ikke per prosjekt): folk bygger sjelden mer enn én trapp, og det er enklest å forklare.
+- Pro kjøpes per trapp for 99 kr (eierens valg 23.12.2026; første utgave var 49 kr for hele kontoen). Kjøpet følger
+  det lagrede utkastet. Målene kan justeres etterpå; mer enn 10 cm endring i høyden regnes som en annen trapp.
 - Det som er gratis i dag forblir gratis: kalkulator, kontroll, tegning, deling med lenke og vanlig utskrift.
 - Alle mål lagres i millimeter; enheten (cm/mm) er bare visning.
 - Kontrollen er veiledende og sier det selv. Tallene er hentet fra forskriftsteksten, med paragraf ved hvert punkt.
 
 ## Status 23.12.2026
 
-Alle fasene er gjennomført og committet hver for seg. 25 enhetstester og 27 nettlesertester er grønne.
+Alle fasene er gjennomført og committet hver for seg. 25 enhetstester og 29 nettlesertester er grønne.
 
 - Deployet til `https://trappekalkulator.stengttunnel.workers.dev` med Stripe i testmodus.
 - Sjekket mot ekte tjenester: Trygwe viser innloggingssiden for klienten «Trappekalkulator»; et kjøp med testkort
@@ -75,7 +76,11 @@ ikke finnes i TEK17; siden fløt over på mobil; når ingen løsning passer, sie
 
 Senere, om det blir etterspurt: trapp med repos og svingt trapp (L/U), DXF-eksport, spileavstand som eget verktøy.
 
-## Åpent (trenger eieren)
+## Flytting av domenet (eieren sa ja 23.12.2026)
 
-- Flytting av domenet til Workeren (bytte av navnetjenere hos Domeneshop).
-- Ja til Stripe i live-modus, og prisen.
+1. Sonene staircalc.com og trappekalkulator.no legges i Cloudflare med dagens DNS-oppføringer.
+2. Eieren bytter navnetjenere hos Domeneshop.
+3. Når sonene er aktive: Workeren får staircalc.com som eget domene; trappekalkulator.no og www videresendes dit.
+4. Stripe live: `scripts/stripe-setup.mjs` med live-nøkkelen og `--api https://staircalc.com`, deretter de to
+   hemmelighetene. Kjøp gjort i testmodus teller ikke lenger da.
+5. Adressen for slettehendelser hos Trygwe byttes til domenet (adminpanelet, /admin/klienter).

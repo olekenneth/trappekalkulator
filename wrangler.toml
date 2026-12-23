@@ -28,7 +28,7 @@ OIDC_ISSUER = "https://login.trygwe.no"
 OIDC_CLIENT_ID = "trappekalkulator"
 # The purchase: "off" hides it, "on" shows it. Stripe's keys decide test or live.
 PRO = "on"
-STRIPE_PRICE_LOOKUP = "trappekalkulator_pro_lifetime"
+STRIPE_PRICE_LOOKUP = "trappekalkulator_pro_stair"
 
 # Secrets (wrangler secret put): OIDC_CLIENT_SECRET, SESSION_SECRET, STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET
 

@@ -17,8 +17,8 @@ of risers, checks the stair against the Norwegian building code (TEK17) and give
 - **Trappeåpning:** oppgi takhøyden nede, og få lengden på hullet i etasjeskillet.
 - **Lenke = trappen:** alt står i adressen. Gamle lenker (`?c=330&a=30&steps=10`) åpner fortsatt samme trapp.
 - **Konto (valgfritt):** logg inn med [Trygwe](https://login.trygwe.no) (passnøkkel, ingen e-post) og lagre trapper som utkast.
-- **Pro (engangskjøp):** arbeidstegning i PDF (trappen i målestokk, oppmerking av vangen, kappliste, kontroll),
-  verkstedark og trinnmal 1:1. Betaling med Stripe.
+- **Pro (99 kr per trapp, engangskjøp):** arbeidstegning i PDF (trappen i målestokk, oppmerking av vangen, kappliste,
+  kontroll), verkstedark og trinnmal 1:1 for én lagret trapp. Betaling med Stripe.
 
 Kalkulatoren, kontrollen, tegningen, deling og vanlig utskrift er gratis og krever ingen konto.
 
@@ -27,7 +27,7 @@ Kalkulatoren, kontrollen, tegningen, deling og vanlig utskrift er gratis og krev
 ```
 src/core/stair.js      regnekjernen: rene funksjoner, alt i millimeter
 src/core/urlstate.js   trappen som query-streng, og vask av inndata (brukes også av Workeren)
-src/pdf/build.js       PDF-ene (jsPDF, vektor); lastes bare når en Pro-konto ber om en
+src/pdf/build.js       PDF-ene (jsPDF, vektor); lastes bare når tegningene er kjøpt for trappen
 src/                   siden (React + Vite)
 worker/                Cloudflare Worker: /auth (Trygwe, OIDC), /api (konto, utkast, kjøp), /stripe/webhook
 worker/store.js        lageret: én Durable Object med SQLite
@@ -42,8 +42,9 @@ at Worker-koden kjører, og en besøkende som aldri har logget inn gjør ingen k
 Lageret er en SQLite-basert Durable Object i stedet for D1: Cloudflare-kontoen har brukt opp de ti gratis
 D1-databasene, og en Durable Object med SQLite er også gratis. Den ligger i EU (`STORE_JURISDICTION`).
 
-PDF-ene lages i nettleseren. Serveren avgjør om kontoen har Pro, og først da hentes PDF-koden. Koden er åpen, så
-dette er en bom, ikke en kopisperre.
+PDF-ene lages i nettleseren. Tegningene kjøpes for ett lagret utkast; serveren avgjør om de er åpne for trappen på
+skjermen, og først da hentes PDF-koden. Målene kan justeres etter kjøpet, men mer enn 10 cm endring i høyden regnes
+som en annen trapp. Koden er åpen, så dette er en bom, ikke en kopisperre.
 
 ## Utvikling
 
@@ -65,7 +66,7 @@ Nettlesertestene kaller ingenting utenfor maskinen: `tests/e2e/fake-idp.mjs` st�
 - Variabler står i `wrangler.toml`. Hemmeligheter (`wrangler secret put`): `OIDC_CLIENT_SECRET`, `SESSION_SECRET`,
   `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`.
 - OIDC-klient `trappekalkulator` hos login.trygwe.no, med returadresser for workers.dev, staircalc.com og trappekalkulator.no.
-- Stripe: produkt merket `metadata.product = trappekalkulator-pro`, pris med oppslagsnøkkel `trappekalkulator_pro_lifetime`.
+- Stripe: produkt merket `metadata.product = trappekalkulator-pro`, pris med oppslagsnøkkel `trappekalkulator_pro_stair`.
   Stripe-kontoen deles med andre produkter; ingenting uten merket røres. Oppsett:
   `node scripts/stripe-setup.mjs --key-file <nøkkelfil> --out <env-fil> --api <adressen til nettstedet>`.
   Prisen står i `src/config.js`. `PRO = "off"` i `wrangler.toml` stenger kjøpet.
@@ -73,8 +74,8 @@ Nettlesertestene kaller ingenting utenfor maskinen: `tests/e2e/fake-idp.mjs` st�
   legge sonen i Cloudflare og gi Workeren domenet (`routes` med `custom_domain = true`); deretter må adressen i Stripes
   webhook og adressen for slettehendelser hos Trygwe byttes til domenet.
 
-Kjent begrensning: betaler noen og sletter kontoen før Stripe har meldt fra, gis ikke Pro (kontoen finnes ikke lenger).
-Det må i så fall refunderes for hånd.
+Kjøp i Stripes testmodus teller bare så lenge Workeren har testnøkkelen. Kjent begrensning: betaler noen og sletter
+utkastet eller kontoen før Stripe har meldt fra, åpnes ingenting (Workeren logger økten); det må refunderes for hånd.
 
 ## TEK17
 
