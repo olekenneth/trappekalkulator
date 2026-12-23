@@ -57,6 +57,24 @@ tråder på byggebolig.no, byggeguider (Talgo, Bergene Holm, Trex) og andre kalk
 - Alle mål lagres i millimeter; enheten (cm/mm) er bare visning.
 - Kontrollen er veiledende og sier det selv. Tallene er hentet fra forskriftsteksten, med paragraf ved hvert punkt.
 
+## Status 23.12.2026
+
+Alle fasene er gjennomført og committet hver for seg. 25 enhetstester og 27 nettlesertester er grønne.
+
+- Deployet til `https://trappekalkulator.stengttunnel.workers.dev` med Stripe i testmodus.
+- Sjekket mot ekte tjenester: Trygwe viser innloggingssiden for klienten «Trappekalkulator»; et kjøp med testkort
+  gjennom Stripes Checkout ga Pro (lokal Worker mot Stripes testmodus); webhooken i drift godtar riktig signatur,
+  avviser feil signatur og henter økten fra Stripe.
+- Ikke sjekket: innlogging med ekte passnøkkel i drift (Turnstile hos Trygwe stopper automatiserte nettlesere), og
+  dermed heller ikke lagring og kjøp med en ekte konto i drift. Det samme er testet lokalt mot stedfortredere.
+- GitHub Pages-deployen (`.github/workflows/deploy.yml`) er fjernet: en push skal ikke legge ut en side uten server.
+  staircalc.com viser den gamle utgaven til domenet flyttes.
+
+Forbedringer funnet under testing og rettet: mm-inndata ble lest som cm; kontrollen brukte et opptrinnsintervall som
+ikke finnes i TEK17; siden fløt over på mobil; når ingen løsning passer, sier den nå hvor lang trappen minst må være.
+
+Senere, om det blir etterspurt: trapp med repos og svingt trapp (L/U), DXF-eksport, spileavstand som eget verktøy.
+
 ## Åpent (trenger eieren)
 
 - Flytting av domenet til Workeren (bytte av navnetjenere hos Domeneshop).

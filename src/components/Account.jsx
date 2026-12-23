@@ -162,7 +162,7 @@ export function DraftsDialog({ t, lang, account, current, onOpen, onClose, onSav
 }
 
 /** What Pro is and what it costs, and the way to Stripe's payment page. */
-export function ProDialog({ t, onClose, open }) {
+export function ProDialog({ t, onClose, open, test }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const buy = async () => {
@@ -193,6 +193,11 @@ export function ProDialog({ t, onClose, open }) {
           </a>
         </p>
         {!open && <p className="notice">{t('proClosed')}</p>}
+        {open && test && (
+          <p className="notice" data-testid="test-mode">
+            {t('proTestMode')}
+          </p>
+        )}
         {error && <p className="notice error">{error}</p>}
       </div>
       <div className="actions">

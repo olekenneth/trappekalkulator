@@ -33,6 +33,15 @@ test('a stair that is too steep is flagged, and an alternative can be chosen', a
   await expect(page).toHaveURL(/n=13/);
 });
 
+test('too little room: the shortest stair that passes is offered', async ({ page }) => {
+  await page.goto('/?m=hl&h=2700&l=2800');
+  await expect(page.getByTestId('fix')).toContainText('325 cm');
+  await page.getByRole('button', { name: 'Bruk 325 cm' }).click();
+  await expect(page.getByLabel('Lengde', { exact: true })).toHaveValue('325');
+  await expect(page.getByTestId('checks')).toHaveAttribute('data-ok', 'true');
+  await expect(page.getByTestId('fix')).toHaveCount(0);
+});
+
 test('height only: the going comes from the stair formula', async ({ page }) => {
   await page.goto('/');
   await page.locator('[data-mode="h"]').click();

@@ -31,14 +31,14 @@ export const loginUrl = () => `/auth/login?til=${encodeURIComponent(window.locat
 export function useAccount() {
   // undefined: not known yet; null: not logged in.
   const [user, setUser] = useState(() => (hasHint() ? undefined : null));
-  const [info, setInfo] = useState({ pro: 'off' });
+  const [info, setInfo] = useState({ pro: 'off', test: false });
   const [drafts, setDrafts] = useState([]);
 
   const refresh = useCallback(async () => {
     try {
       const me = await api('GET', '/api/me');
       setUser(me.user);
-      setInfo({ pro: me.pro ?? 'off' });
+      setInfo({ pro: me.pro ?? 'off', test: me.test === true });
       if (me.user) setDrafts((await api('GET', '/api/drafts')).drafts);
       return me.user;
     } catch {

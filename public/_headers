@@ -1,0 +1,3 @@
+# The workers.dev address is for trying things out; search engines should find the real domain.
+https://:worker.:account.workers.dev/*
+  X-Robots-Tag: noindex

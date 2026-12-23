@@ -100,6 +100,26 @@ export function alternatives(input) {
   return { best: best.risers, list };
 }
 
+/**
+ * When no number of risers fits the run that is given, the shortest run that would: which is what somebody with
+ * too little room needs to know. Null when something already fits, or when the run decides nothing.
+ */
+export function shortestFit(input) {
+  const p = PROFILES[input.profile] ?? PROFILES.dwelling;
+  const { height, run } = spanOf(input);
+  if (run == null || !(height > 0)) return null;
+  const alt = alternatives(input);
+  if (alt.list.some((a) => a.ok)) return null;
+  let best = null;
+  for (const a of alt.list) {
+    const going = Math.ceil(Math.max(p.minGoing, p.formula[0] - 2 * a.riser));
+    if (going > p.formula[1] - 2 * a.riser) continue;
+    const needed = a.goings * going;
+    if (!best || needed < best.run) best = { risers: a.risers, riser: a.riser, going, run: needed };
+  }
+  return best && best.run > run ? best : null;
+}
+
 /** The stair: layout, stringer, opening in the floor above, parts and checks. */
 export function design(raw) {
   const input = { ...DEFAULTS, ...raw };
@@ -151,7 +171,7 @@ export function design(raw) {
     balusters: { count: balusters, thickness: balusterThickness, gap: balusters > 0 ? (l.run - balusters * balusterThickness) / (balusters + 1) : l.run },
   };
 
-  return { input, profile: p, auto, ...l, alternatives: alt.list, best: alt.best, stringer, opening, parts, checks: checks(input, p, l, stringer) };
+  return { input, profile: p, auto, ...l, alternatives: alt.list, best: alt.best, fix: shortestFit(input), stringer, opening, parts, checks: checks(input, p, l, stringer) };
 }
 
 /**

@@ -21,6 +21,7 @@ test('buying Pro: checkout, back to the same stair, and the PDF opens up', async
   await page.locator('[data-pdf="plan"]').click();
   await expect(page.getByTestId('pro-dialog')).toContainText('49 kr');
   await expect(page.getByTestId('pro-dialog')).toContainText('angrerett');
+  await expect(page.getByTestId('test-mode')).toContainText('Testmodus');
   await page.getByTestId('buy').click();
 
   await expect(page.getByTestId('notice')).toContainText('Du har nå Pro');

@@ -117,6 +117,21 @@ test('the API refuses strangers, other origins and nonsense', async ({ page, req
   expect(bad.junk[1].draft.data.evil).toBeUndefined();
 });
 
+test('login never sends the browser to another site or into the API', async ({ page }) => {
+  for (const til of ['//evil.example/', '/\\evil.example', 'https://evil.example/', '/auth/dev?sub=abc', '/api/me']) {
+    await page.context().clearCookies();
+    await nextLogin(page.request, freshSub());
+    await page.goto(`/auth/login?til=${encodeURIComponent(til)}`);
+    await expect(page.getByTestId('my-stairs')).toBeVisible();
+    expect(new URL(page.url()).origin).toBe('http://localhost:8794');
+    expect(new URL(page.url()).pathname).toBe('/');
+  }
+  // No Origin header at all is refused too.
+  const cookies = (await page.context().cookies()).map((c) => `${c.name}=${c.value}`).join('; ');
+  const res = await fetch('http://localhost:8794/api/me', { method: 'DELETE', headers: { cookie: cookies } });
+  expect(res.status).toBe(403);
+});
+
 test('a cancelled login says so and leaves the stair alone', async ({ page }) => {
   await nextLogin(page.request, 'cancel');
   await page.goto('/?m=hl&h=2500&l=3300');

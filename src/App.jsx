@@ -214,7 +214,7 @@ function App() {
             <StairDiagram d={d} f={f} t={t} />
           </section>
           <KeyNumbers d={d} t={t} f={f} />
-          <Checks d={d} t={t} f={f} />
+          <Checks d={d} t={t} f={f} applyFix={(fix) => update({ run: fix.run, risers: null })} />
           <Alternatives d={d} t={t} f={f} choose={(n) => update({ risers: n })} />
           <Stringer d={d} t={t} f={f} />
           <section className="card pro no-print" data-testid="pro">
@@ -244,10 +244,12 @@ function App() {
       {dialog === 'drafts' && account.user && (
         <DraftsDialog t={t} lang={lang} account={account} current={current} onOpen={openDraft} onClose={() => setDialog(null)} onSaveAs={() => setDialog('save')} onForget={() => remember(null)} />
       )}
-      {dialog === 'pro' && account.user && <ProDialog t={t} open={account.info.pro === 'on'} onClose={() => setDialog(null)} />}
+      {dialog === 'pro' && account.user && <ProDialog t={t} open={account.info.pro === 'on'} test={account.info.test} onClose={() => setDialog(null)} />}
 
       <footer>
-        <p className="no-print">{t('footer')}</p>
+        <p className="no-print">
+          {t('footer')} <a href="/vilkar">{t('termsLink')}</a>
+        </p>
         <p className="print-only">
           {t('printedFrom')} {window.location.host}
         </p>

@@ -59,6 +59,21 @@ describe('number of risers', () => {
   });
 });
 
+describe('too little room', () => {
+  it('says the shortest run that would pass', () => {
+    const d = design({ ...base, height: 2700, run: 2800 });
+    expect(d.alternatives.some((a) => a.ok)).toBe(false);
+    // 14 risers of 192.9 mm with the smallest going allowed, 250 mm: 13 x 250.
+    expect(d.fix).toMatchObject({ risers: 14, going: 250, run: 3250 });
+    expect(passes(design({ ...base, height: 2700, run: d.fix.run, risers: d.fix.risers }))).toBe(true);
+  });
+
+  it('says nothing when something fits or the run is free', () => {
+    expect(design({ ...base, height: 2700, run: 3640 }).fix).toBeNull();
+    expect(design({ ...base, mode: 'h', height: 2700 }).fix).toBeNull();
+  });
+});
+
 describe('checks', () => {
   const check = (d, id) => d.checks.find((c) => c.id === id);
 

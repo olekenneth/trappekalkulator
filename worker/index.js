@@ -2,7 +2,7 @@
 // The calculator itself is static files and needs none of this; an ordinary visitor never reaches the Worker's code.
 import { sanitize } from '../src/core/urlstate.js';
 import { finishLogin, LOGIN_TTL_MS, openLogin, readPurge, sealLogin, startLogin } from './oidc.js';
-import { checkout, PRODUCT, readEvent, session as stripeSession, StripeError } from './stripe.js';
+import { checkout, liveMode, PRODUCT, readEvent, session as stripeSession, StripeError } from './stripe.js';
 import { HttpError, hmac, isLocalhost, json, readCookie, readJson, sameSecret, setCookie } from './util.js';
 
 export { Store } from './store.js';
@@ -166,7 +166,10 @@ async function webhook(request, env, now) {
     const s = await stripeSession(env, String(o.id));
     if (!s.ours || !s.userId) return json({ ok: true, ignored: 'not ours' });
     if (!s.paid) return json({ ok: true, ignored: 'not paid' });
+    if (s.live !== liveMode(env)) return json({ ok: true, ignored: 'other mode' });
     const granted = await db.grantPro(s.userId, s, now);
+    // Paid, but the account was deleted in the meantime: nothing to give Pro to. Logged so it can be refunded by hand.
+    if (!granted) console.warn('paid session without an account', s.id, s.paymentIntent);
     return json({ ok: true, ...(granted ? {} : { ignored: 'no user' }) });
   }
 
@@ -183,7 +186,9 @@ async function webhook(request, env, now) {
 
 // --- /api ---------------------------------------------------------------------------------------------------------
 
-const publicUser = (user) => ({ pro: user.proSince != null, proSince: user.proSince, createdAt: user.createdAt });
+// Pro counts only when it was bought in the mode the Worker is in now: a test purchase gives nothing in live mode.
+const hasPro = (env, user) => user.proSince != null && user.proLive === liveMode(env);
+const publicUser = (env, user) => ({ pro: hasPro(env, user), proSince: hasPro(env, user) ? user.proSince : null, createdAt: user.createdAt });
 
 function draftName(v) {
   if (typeof v !== 'string') throw new HttpError(400, 'bad_name');
@@ -202,7 +207,7 @@ async function api(request, env, url, now) {
   if (pathname === '/api/me' && method === 'GET') {
     const user = await currentUser(request, env, url, now);
     if (!user) return json({ user: null }, 200, { 'set-cookie': clearSession(url)[1] });
-    return json({ user: publicUser(user), pro: env.PRO === 'on' && env.STRIPE_SECRET_KEY ? 'on' : 'off' });
+    return json({ user: publicUser(env, user), pro: env.PRO === 'on' && env.STRIPE_SECRET_KEY ? 'on' : 'off', test: !liveMode(env) });
   }
 
   const user = await requireUser(request, env, url, now);
@@ -217,7 +222,7 @@ async function api(request, env, url, now) {
 
   if (pathname === '/api/pro/checkout' && method === 'POST') {
     if (env.PRO !== 'on' || !env.STRIPE_SECRET_KEY) throw new HttpError(503, 'pro_off');
-    if (user.proSince != null) throw new HttpError(409, 'already_pro');
+    if (hasPro(env, user)) throw new HttpError(409, 'already_pro');
     const body = await readJson(request);
     return json({ url: await checkout(env, user.id, url.origin, safeReturn(body.returnTo), now) });
   }
@@ -227,8 +232,8 @@ async function api(request, env, url, now) {
     const body = await readJson(request);
     if (typeof body.session !== 'string' || !/^cs_[A-Za-z0-9_]{10,200}$/.test(body.session)) throw new HttpError(400, 'bad_session');
     const s = await stripeSession(env, body.session);
-    if (s.ours && s.paid && s.userId === user.id) await db.grantPro(user.id, s, now);
-    return json({ user: publicUser(await db.userById(user.id)) });
+    if (s.ours && s.paid && s.userId === user.id && s.live === liveMode(env)) await db.grantPro(user.id, s, now);
+    return json({ user: publicUser(env, await db.userById(user.id)) });
   }
 
   if (pathname === '/api/drafts' && method === 'GET') return json({ drafts: await db.listDrafts(user.id) });

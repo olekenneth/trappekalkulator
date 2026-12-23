@@ -690,3 +690,15 @@ footer a {
   font-weight: 600;
   margin-bottom: 0.25rem;
 }
+
+.fix {
+  background: #fff;
+  border: 1px solid #fca5a5;
+  border-radius: 8px;
+  padding: 0.6rem 0.8rem;
+  margin: 0 0 0.6rem;
+}
+
+.drafts li {
+  flex-wrap: wrap;
+}

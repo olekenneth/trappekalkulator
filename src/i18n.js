@@ -64,6 +64,8 @@ const no = {
   check_landing: (c, f) => (c.ok ? `Høydeforskjell ${f.m(c.value)}: ikke krav om repos (grense ${f.m(c.max)})` : `Høydeforskjell ${f.m(c.value)}: trappen må ha repos (mer enn ${f.m(c.max)})`),
   check_angle: (c, f) => `Stigning ${f.deg(c.value)} (anbefalt ${c.min}–${c.max}° ute)`,
   check_throat: (c, f) => `Igjen av vangen under hakkene: ${f.mm(c.value)} (bør være minst ${f.mm(c.min)} for utskåret vange)`,
+  fixText: (x, f) => `Det er for lite plass: ingen antall opptrinn går opp med denne lengden. Korteste trapp som holder kravene er ${f.len(x.run)} lang (${x.risers} opptrinn på ${f.n(x.riser, 1)} mm, inntrinn ${f.mm(x.going)}). Har du ikke plass til det, må trappen svinge eller ha repos.`,
+  fixUse: (x, f) => `Bruk ${f.len(x.run)}`,
   disclaimer:
     'Kontrollen er veiledende og dekker bare det som kan regnes ut fra målene. TEK17 § 12-14 og § 12-15 har også krav til blant annet håndløper (0,8–0,9 m), rekkverk (minst 0,9 m, åpninger høyst 0,10 m), fri høyde, repos og sklisikre trinn. Mål på stedet før du kapper.',
   source: 'Kilde: TEK17 § 12-14 med veiledning, dibk.no',
@@ -111,6 +113,7 @@ const no = {
   proTerms: 'Selger er Rait. Betalingen går gjennom Stripe, og du får kvittering derfra. 14 dagers angrerett.',
   termsLink: 'Vilkår og personvern',
   proClosed: 'Kjøp er ikke åpnet ennå.',
+  proTestMode: 'Testmodus: ingen penger trekkes, og ekte kort virker ikke. Bruk Stripes testkort 4242 4242 4242 4242.',
   buy: 'Kjøp Pro – {price} kr',
   buyFailed: 'Kunne ikke starte betalingen. Prøv igjen.',
   proThanks: 'Takk! Du har nå Pro, og kan laste ned arbeidstegningene.',
@@ -221,6 +224,8 @@ const en = {
   check_landing: (c, f) => (c.ok ? `Rise ${f.m(c.value)}: no landing required (limit ${f.m(c.max)})` : `Rise ${f.m(c.value)}: the stair needs a landing (more than ${f.m(c.max)})`),
   check_angle: (c, f) => `Pitch ${f.deg(c.value)} (${c.min}–${c.max}° advised outdoors)`,
   check_throat: (c, f) => `Left of the stringer under the notches: ${f.mm(c.value)} (should be at least ${f.mm(c.min)} for a cut stringer)`,
+  fixText: (x, f) => `There is too little room: no number of risers works with this run. The shortest stair that meets the rules is ${f.len(x.run)} long (${x.risers} risers of ${f.n(x.riser, 1)} mm, going ${f.mm(x.going)}). Without that much room the stair has to turn or have a landing.`,
+  fixUse: (x, f) => `Use ${f.len(x.run)}`,
   disclaimer:
     'The check is a guide and covers only what follows from the measurements. TEK17 § 12-14 and § 12-15 also have rules for handrails (0.8–0.9 m), guards (at least 0.9 m, openings at most 0.10 m), headroom, landings and slip resistance. Measure on site before you cut.',
   source: 'Source: TEK17 § 12-14 with guidance, dibk.no',
@@ -268,6 +273,7 @@ const en = {
   proTerms: 'The seller is Rait (Norway). Payment is handled by Stripe, which sends the receipt. 14 days right of withdrawal.',
   termsLink: 'Terms and privacy',
   proClosed: 'The purchase is not open yet.',
+  proTestMode: 'Test mode: no money is taken and real cards do not work. Use Stripe\'s test card 4242 4242 4242 4242.',
   buy: 'Buy Pro – NOK {price}',
   buyFailed: 'Could not start the payment. Try again.',
   proThanks: 'Thank you! You now have Pro and can download the workshop drawings.',

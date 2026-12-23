@@ -18,10 +18,19 @@ export class Store extends DurableObject {
       CREATE TABLE IF NOT EXISTS stripe_events (id TEXT PRIMARY KEY, at INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS purge_events (jti TEXT PRIMARY KEY, at INTEGER NOT NULL);
     `);
+    // Added later: whether a purchase was made with Stripe's live or test key. Pro from a test purchase must not
+    // count once the live key is in place.
+    for (const alter of ['ALTER TABLE users ADD COLUMN pro_live INTEGER', 'ALTER TABLE purchases ADD COLUMN livemode INTEGER']) {
+      try {
+        this.sql.exec(alter);
+      } catch {
+        // the column is there already
+      }
+    }
   }
 
   #user(row) {
-    return row ? { id: row.id, createdAt: row.created_at, proSince: row.pro_since } : null;
+    return row ? { id: row.id, createdAt: row.created_at, proSince: row.pro_since, proLive: row.pro_live === 1 } : null;
   }
 
   /** The account of a subject, made at first login. */
@@ -98,17 +107,19 @@ export class Store extends DurableObject {
     if (!this.userById(userId)) return false;
     this.ctx.storage.transactionSync(() => {
       this.sql.exec(
-        "INSERT INTO purchases (id, user_id, payment_intent, amount, currency, status, at) VALUES (?, ?, ?, ?, ?, 'paid', ?) ON CONFLICT (id) DO NOTHING",
+        "INSERT INTO purchases (id, user_id, payment_intent, amount, currency, status, at, livemode) VALUES (?, ?, ?, ?, ?, 'paid', ?, ?) ON CONFLICT (id) DO NOTHING",
         purchase.id,
         userId,
         purchase.paymentIntent,
         purchase.amount,
         purchase.currency,
         now,
+        purchase.live ? 1 : 0,
       );
       // A refunded session must not give Pro back when its event is delivered again.
       if (this.sql.exec("SELECT 1 FROM purchases WHERE id = ? AND status = 'paid'", purchase.id).toArray().length) {
-        this.sql.exec('UPDATE users SET pro_since = COALESCE(pro_since, ?) WHERE id = ?', now, userId);
+        // A live purchase replaces Pro that came from a test purchase; a test purchase never replaces a live one.
+        this.sql.exec('UPDATE users SET pro_since = CASE WHEN pro_since IS NULL OR pro_live < ?1 THEN ?2 ELSE pro_since END, pro_live = MAX(COALESCE(pro_live, 0), ?1) WHERE id = ?3', purchase.live ? 1 : 0, now, userId);
       }
     });
     return true;
@@ -121,7 +132,7 @@ export class Store extends DurableObject {
     this.ctx.storage.transactionSync(() => {
       this.sql.exec("UPDATE purchases SET status = 'refunded' WHERE id = ?", row.id);
       if (row.user_id && !this.sql.exec("SELECT 1 FROM purchases WHERE user_id = ? AND status = 'paid'", row.user_id).toArray().length) {
-        this.sql.exec('UPDATE users SET pro_since = NULL WHERE id = ?', row.user_id);
+        this.sql.exec('UPDATE users SET pro_since = NULL, pro_live = NULL WHERE id = ?', row.user_id);
       }
     });
     return true;
@@ -130,6 +141,6 @@ export class Store extends DurableObject {
   // --- Local tests only (guarded by the Worker) -----------------------------------------------------------------
 
   devSetPro(userId, on, now) {
-    this.sql.exec('UPDATE users SET pro_since = ? WHERE id = ?', on ? now : null, userId);
+    this.sql.exec('UPDATE users SET pro_since = ?, pro_live = 0 WHERE id = ?', on ? now : null, userId);
   }
 }

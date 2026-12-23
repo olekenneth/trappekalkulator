@@ -5,6 +5,9 @@ import { hmacHex, sameSecret, sha256Hex } from './util.js';
 
 export const PRODUCT = 'trappekalkulator-pro';
 
+/** True when the Worker holds Stripe's live key. With a test key no money moves, and Pro bought that way is test Pro. */
+export const liveMode = (env) => /^(sk|rk)_live_/.test(env.STRIPE_SECRET_KEY ?? '');
+
 export class StripeError extends Error {
   constructor(status, message) {
     super(message);
@@ -82,6 +85,7 @@ export async function session(env, id) {
     paymentIntent: typeof s.payment_intent === 'string' ? s.payment_intent : (s.payment_intent?.id ?? null),
     amount: s.amount_total ?? null,
     currency: s.currency ?? null,
+    live: s.livemode === true,
   };
 }
 

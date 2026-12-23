@@ -3,6 +3,8 @@
 name = "trappekalkulator"
 main = "worker/index.js"
 compatibility_date = "2026-12-01"
+# Stays on also after the domain is moved, until the address for deletion events at Trygwe (which is the
+# workers.dev one) has been changed to the domain.
 workers_dev = true
 
 [assets]
@@ -25,7 +27,7 @@ STORE_JURISDICTION = "eu"
 OIDC_ISSUER = "https://login.trygwe.no"
 OIDC_CLIENT_ID = "trappekalkulator"
 # The purchase: "off" hides it, "on" shows it. Stripe's keys decide test or live.
-PRO = "off"
+PRO = "on"
 STRIPE_PRICE_LOOKUP = "trappekalkulator_pro_lifetime"
 
 # Secrets (wrangler secret put): OIDC_CLIENT_SECRET, SESSION_SECRET, STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET

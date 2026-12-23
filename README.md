@@ -1,237 +1,84 @@
 # Trappekalkulator / Stair Calculator
 
-En kalkulator for trappegeometri basert på Pythagoras' teorem. Beregn trappedimensjoner fra trappevange og vinkel.
+Regn ut en trapp fra målene du har: høyde, og lengde hvis du vet den. Kalkulatoren foreslår antall opptrinn, viser
+alternativene, kontrollerer mot TEK17 og gir det du trenger ved saga. Norsk og engelsk.
 
-A staircase geometry calculator based on the Pythagorean theorem. Calculate stair dimensions from stringer length and angle.
+A stair calculator that starts from what you can measure (the rise, and the run if you know it), suggests the number
+of risers, checks the stair against the Norwegian building code (TEK17) and gives the numbers needed at the saw.
 
-## Features
+## Hva den gjør
 
-- **Enkel modus**: Oppgi trappevange (C) og stigningsvinkel (∠A)
-- **Avansert modus**: Juster totalhøyde (B) eller totallengde (A) direkte
-- **Live beregning**: Alle verdier oppdateres automatisk
-- **TEK17-validering**: Sjekk mot norske byggeregler
-- **Visuell diagram**: SVG-tegning av trappen med målkoteringer og trinn
-- **Flerspråklig**: Automatisk språkdeteksjon (norsk/engelsk) basert på browser-språk
-- **Enhetsbytte**: Velg mellom cm eller mm
-- **URL-state**: All state lagres i URL for deling
-- **Print-støtte**: Dedikert print-layout med alle detaljer, stort diagram, og input-verdier
+- **Tre måter å begynne på:** høyde og lengde, bare høyde (lengden følger av trappeformelen), eller vange og vinkel.
+- **Antall opptrinn foreslås**, og alternativene vises side om side. Er det for lite plass, sier den hvor lang trappen minst må være.
+- **Øverste trinn:** gulvet som øverste trinn (ett inntrinn færre enn opptrinn) eller øverste trinn i flukt (vanlig på terrasse).
+- **Kontroll mot TEK17 § 12-14:** trappeformelen (2 × opptrinn + inntrinn = 600–640 mm), inntrinn ≥ 250 mm, bredde etter
+  type trapp, repos over 3,3 m. Utetrapper får råd i stedet for krav. Kontrollen er veiledende.
+- **Vange og kapping:** avstand mellom trinnene langs vangen, kappvinkler, nederste opptrinn, emnelengde, hva som er igjen under hakkene.
+- **Trappeåpning:** oppgi takhøyden nede, og få lengden på hullet i etasjeskillet.
+- **Lenke = trappen:** alt står i adressen. Gamle lenker (`?c=330&a=30&steps=10`) åpner fortsatt samme trapp.
+- **Konto (valgfritt):** logg inn med [Trygwe](https://login.trygwe.no) (passnøkkel, ingen e-post) og lagre trapper som utkast.
+- **Pro (engangskjøp):** arbeidstegning i PDF (trappen i målestokk, oppmerking av vangen, kappliste, kontroll),
+  verkstedark og trinnmal 1:1. Betaling med Stripe.
 
-### Print-funksjon
+Kalkulatoren, kontrollen, tegningen, deling og vanlig utskrift er gratis og krever ingen konto.
 
-Når du printer (Cmd/Ctrl+P eller bruk Print-knappen):
-- Viser header med tittel og dato
-- Oppsummering av alle input-verdier
-- Stort SVG-diagram (15cm høyt)
-- Alle beregnede resultater
-- TEK17-validering
-- Footer med URL
-- Optimalisert layout for A4-papir
+## Oppbygging
 
-## Tech Stack
+```
+src/core/stair.js      regnekjernen: rene funksjoner, alt i millimeter
+src/core/urlstate.js   trappen som query-streng, og vask av inndata (brukes også av Workeren)
+src/pdf/build.js       PDF-ene (jsPDF, vektor); lastes bare når en Pro-konto ber om en
+src/                   siden (React + Vite)
+worker/                Cloudflare Worker: /auth (Trygwe, OIDC), /api (konto, utkast, kjøp), /stripe/webhook
+worker/store.js        lageret: én Durable Object med SQLite
+public/vilkar.html     vilkår og personvern
+scripts/stripe-setup.mjs   lager produkt, pris, mva-sats og webhook hos Stripe
+tests/unit, tests/e2e  Vitest og Playwright
+```
 
-- **React** - UI framework
-- **Vite** - Build tool
-- **Vanilla CSS** - Styling
-- **Client-side only** - Ingen backend
+Én Worker leverer både filene og API-et, så innloggingen er en vanlig førsteparts-cookie. Statiske filer leveres uten
+at Worker-koden kjører, og en besøkende som aldri har logget inn gjør ingen kall til API-et.
 
-## Getting Started
+Lageret er en SQLite-basert Durable Object i stedet for D1: Cloudflare-kontoen har brukt opp de ti gratis
+D1-databasene, og en Durable Object med SQLite er også gratis. Den ligger i EU (`STORE_JURISDICTION`).
 
-### Installation
+PDF-ene lages i nettleseren. Serveren avgjør om kontoen har Pro, og først da hentes PDF-koden. Koden er åpen, så
+dette er en bom, ikke en kopisperre.
+
+## Utvikling
 
 ```bash
 npm install
+npm run dev        # bare siden (uten konto), http://localhost:5173
+npm test           # enhetstester for regnekjernen
+npm run test:e2e   # Playwright mot bygget Worker (wrangler dev) og falske utgaver av Trygwe og Stripe
+npm run lint
 ```
 
-### Development
+Nettlesertestene kaller ingenting utenfor maskinen: `tests/e2e/fake-idp.mjs` står inn for både login.trygwe.no
+(samme endepunkter og kontroller som en klient er avhengig av) og Stripe (priser, Checkout-økter og en «betalingsside»).
+`/auth/dev` er en testinnlogging som bare finnes når `DEV_LOGIN=1` og adressen er localhost.
 
-```bash
-npm run dev
-```
+## Drift
 
-Åpner på `http://localhost:5173`
+- Worker `trappekalkulator` på `https://trappekalkulator.stengttunnel.workers.dev`. Deploy: `npm run build && npx wrangler deploy`.
+- Variabler står i `wrangler.toml`. Hemmeligheter (`wrangler secret put`): `OIDC_CLIENT_SECRET`, `SESSION_SECRET`,
+  `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`.
+- OIDC-klient `trappekalkulator` hos login.trygwe.no, med returadresser for workers.dev, staircalc.com og trappekalkulator.no.
+- Stripe: produkt merket `metadata.product = trappekalkulator-pro`, pris med oppslagsnøkkel `trappekalkulator_pro_lifetime`.
+  Stripe-kontoen deles med andre produkter; ingenting uten merket røres. Oppsett:
+  `node scripts/stripe-setup.mjs --key-file <nøkkelfil> --out <env-fil> --api <adressen til nettstedet>`.
+  Prisen står i `src/config.js`. `PRO = "off"` i `wrangler.toml` stenger kjøpet.
+- Domenene staircalc.com og trappekalkulator.no peker foreløpig til den gamle utgaven på GitHub Pages. De flyttes ved å
+  legge sonen i Cloudflare og gi Workeren domenet (`routes` med `custom_domain = true`); deretter må adressen i Stripes
+  webhook og adressen for slettehendelser hos Trygwe byttes til domenet.
 
-### Build
+Kjent begrensning: betaler noen og sletter kontoen før Stripe har meldt fra, gis ikke Pro (kontoen finnes ikke lenger).
+Det må i så fall refunderes for hånd.
 
-```bash
-npm run build
-```
+## TEK17
 
-Output i `dist/` mappen.
-
-### Preview Production Build
-
-```bash
-npm run preview
-```
-
-## Deployment
-
-### Cloudflare Pages
-
-1. **Via GitHub Integration:**
-   - Koble GitHub repo til Cloudflare Pages
-   - Build command: `npm run build`
-   - Build output directory: `dist`
-   - Auto-deploy ved push til main
-
-2. **Via Wrangler CLI:**
-   ```bash
-   npm install -g wrangler
-   wrangler pages deploy dist
-   ```
-
-### GitHub Pages
-
-1. **Opprett workflow-fil** `.github/workflows/deploy.yml`:
-
-```yaml
-name: Deploy to GitHub Pages
-
-on:
-  push:
-    branches: [ main ]
-  workflow_dispatch:
-
-permissions:
-  contents: read
-  pages: write
-  id-token: write
-
-jobs:
-  build:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 20
-      - run: npm ci
-      - run: npm run build
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: dist
-
-  deploy:
-    needs: build
-    runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - uses: actions/deploy-pages@v4
-        id: deployment
-```
-
-2. **Aktiver GitHub Pages:**
-   - Gå til Settings → Pages
-   - Source: GitHub Actions
-   - Push til main → auto-deploy
-
-## URL State Format
-
-All state lagres i URL query parameters:
-
-```
-?c=330&a=30&steps=10&unit=cm&advanced=true&height=265&length=286
-```
-
-### Parameters:
-
-- `c` - Trappevange/hypotenuse i cm
-- `a` - Stigningsvinkel i grader
-- `steps` - Antall trinn
-- `unit` - Enhet: `cm` eller `mm`
-- `advanced` - Avansert modus: `true` eller `false`
-- `height` - Totalhøyde (kun i avansert modus)
-- `length` - Totallengde (kun i avansert modus)
-
-## Beregninger
-
-### Fra C og ∠A (default):
-```
-B (høyde) = C × sin(∠A)
-A (lengde) = C × cos(∠A)
-∠C = 90° - ∠A
-```
-
-### Fra B og ∠A (avansert):
-```
-C = B / sin(∠A)
-A = B / tan(∠A)
-```
-
-### Fra A og ∠A (avansert):
-```
-C = A / cos(∠A)
-B = A × tan(∠A)
-```
-
-### Trinn:
-```
-Stigehøyde per trinn = B / antall trinn
-Innsteg per trinn = A / antall trinn
-```
-
-## TEK17 Krav
-
-Norske byggeregler (TEK17):
-- **Stigehøyde**: 170-210 mm
-- **Innsteg**: Minimum 250 mm
-
-## Project Structure
-
-```
-src/
-├── components/
-│   ├── InputForm.jsx          # Input fields
-│   ├── StairDiagram.jsx       # SVG visualization
-│   ├── Results.jsx            # Calculated results
-│   ├── ValidationWarning.jsx  # TEK17 validation
-│   └── UnitToggle.jsx         # cm/mm toggle
-├── hooks/
-│   ├── useUrlState.js         # URL state management
-│   └── useLanguage.js         # Browser language detection
-├── utils/
-│   ├── calculations.js        # Pythagoras calculations
-│   ├── validation.js          # TEK17 validation
-│   └── i18n.js                # Translations (no/en)
-├── App.jsx                    # Main app component
-└── App.css                    # Styling + print styles
-```
-
-## Browser Support
-
-Moderne browsers med ES6+ support:
-- Chrome/Edge 90+
-- Firefox 88+
-- Safari 14+
-
-## License
-
-MIT
-
-## Domains
-
-- **trappekalkulator.no** - Norsk versjon
-- **staircalc.com** - Engelsk versjon
-
-(Språk auto-detekteres fra browser)
-
-## Recent Fixes
-
-### Version 1.3
-- ✅ **Trappetrinn-retning**: Trinnene starter nå fra høyre hjørne (∠C) og går oppover mot venstre hjørne (toppen), som matcher faktisk trappegeometri
-
-### Version 1.2
-- ✅ **Trappetrinn-orientering**: Trinnene tegnes nå på oversiden av hypotenusen (C) i stedet for inni trekanten, som viser den faktiske trappeformen bedre
-
-### Version 1.1
-- ✅ **SVG scaling**: Diagrammet fyller nå hele tilgjengelige området
-- ✅ **Unit conversion**: Step details viser nå korrekte verdier (konvertert fra mm)
-- ✅ **Print layout**: Komplett redesign med:
-  - Header med tittel og dato
-  - Input-verdier oppsummert
-  - Stort 15cm høyt diagram
-  - Alle resultater og validering
-  - Footer med URL
-- ✅ **Language detection**: Umiddelbar deteksjon ved app-start (ingen flash av feil språk)
+Tallene er hentet fra forskriftsteksten og veiledningen (lest 23.12.2026):
+[§ 12-14 Trapp](https://www.dibk.no/regelverk/byggteknisk-forskrift-tek17/12/iii/12-14) og § 12-15 Utforming av rekkverk.
+Kalkulatoren kontrollerer bare det som kan regnes ut fra målene. Håndløper, rekkverk, fri høyde, repos og sklisikkerhet
+må vurderes i tillegg. Research og plan: [`docs/plan.md`](docs/plan.md).

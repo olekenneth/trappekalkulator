@@ -26,7 +26,7 @@ export function KeyNumbers({ d, t, f }) {
   );
 }
 
-export function Checks({ d, t, f }) {
+export function Checks({ d, t, f, applyFix }) {
   const ok = passes(d);
   return (
     <section className={`card checks ${ok ? 'ok' : 'bad'}`} data-testid="checks" data-ok={ok}>
@@ -48,6 +48,16 @@ export function Checks({ d, t, f }) {
           </li>
         ))}
       </ul>
+      {d.fix && (
+        <p className="fix" data-testid="fix">
+          {t('fixText')(d.fix, f)}{' '}
+          {d.input.mode === 'hl' && (
+            <button type="button" className="link no-print" onClick={() => applyFix(d.fix)}>
+              {t('fixUse')(d.fix, f)}
+            </button>
+          )}
+        </p>
+      )}
       <p className="help">{t('disclaimer')}</p>
       <p className="help">
         <a href="https://www.dibk.no/regelverk/byggteknisk-forskrift-tek17/12/iii/12-14" target="_blank" rel="noreferrer">
