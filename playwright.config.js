@@ -28,7 +28,7 @@ export default defineConfig({
     { command: `IDP_PORT=${IDP} node tests/e2e/fake-idp.mjs`, url: `http://localhost:${IDP}/jwks`, reuseExistingServer: false },
     {
       // A fresh store for every run.
-      command: `npm run build && rm -rf .wrangler/test-state && npx wrangler dev --port ${PORT} --ip 127.0.0.1 --persist-to .wrangler/test-state --show-interactive-dev-session=false ${varArgs}`,
+      command: `npm run build && node scripts/local-config.mjs && rm -rf .wrangler/test-state && npx wrangler dev --config wrangler.local.toml --port ${PORT} --ip 127.0.0.1 --persist-to .wrangler/test-state --show-interactive-dev-session=false ${varArgs}`,
       url: `http://localhost:${PORT}/`,
       reuseExistingServer: false,
       timeout: 180_000,

@@ -6,6 +6,8 @@ compatibility_date = "2026-12-01"
 # Stays on also after the domain is moved, until the address for deletion events at Trygwe (which is the
 # workers.dev one) has been changed to the domain.
 workers_dev = true
+# The site's own address. trappekalkulator.no and www are redirected here by rules in their zones.
+routes = [{ pattern = "staircalc.com", custom_domain = true }]
 
 [assets]
 directory = "./dist"
